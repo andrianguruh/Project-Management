@@ -20,12 +20,18 @@ export function SignInView() {
     projects,
     tasks,
     currentUser,
+    isSupabaseAuthEnabled,
     signIn,
+    signUp,
   } = useStore();
 
-  const [email, setEmail] = useState(currentUser.email);
-  const [password, setPassword] = useState('••••••••••••••');
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState(isSupabaseAuthEnabled ? '' : currentUser.email);
+  const [password, setPassword] = useState(isSupabaseAuthEnabled ? '' : '••••••••••••••');
+  const [submitting, setSubmitting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authInfo, setAuthInfo] = useState<string | null>(null);
 
   const openTasks = useMemo(
     () =>
@@ -75,33 +81,73 @@ export function SignInView() {
 
             <div>
               <h1 className="text-[28px] font-extrabold tracking-tight leading-tight">
-                Welcome back
+                {mode === 'signin' ? 'Welcome back' : 'Create account'}
               </h1>
               <p className="text-[14px] text-[#A0A2AC] mt-1.5 leading-relaxed">
-                Sign in to see who is working on what this week.
+                {mode === 'signin'
+                  ? 'Sign in to see who is working on what this week.'
+                  : 'Register a new account with Supabase Auth.'}
               </p>
             </div>
 
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                const res = signIn(email, password);
-                if (!res.ok) {
-                  setAuthError(res.error ?? 'Sign in gagal.');
-                } else {
-                  setAuthError(null);
+                setSubmitting(true);
+                setAuthError(null);
+                setAuthInfo(null);
+                try {
+                  if (mode === 'signup') {
+                    const res = await signUp(email, password, fullName);
+                    if (!res.ok) {
+                      setAuthError(res.error ?? 'Pendaftaran gagal.');
+                    } else if (res.needsEmailConfirmation) {
+                      setAuthInfo(
+                        'Akun berhasil dibuat! Silakan cek email Anda untuk konfirmasi sebelum sign in.'
+                      );
+                      setMode('signin');
+                    }
+                  } else {
+                    const res = await signIn(email, password);
+                    if (!res.ok) {
+                      setAuthError(res.error ?? 'Sign in gagal.');
+                    }
+                  }
+                } finally {
+                  setSubmitting(false);
                 }
               }}
               className="space-y-4"
             >
+              {mode === 'signup' && (
+                <div>
+                  <label htmlFor="signin-fullname" className="block text-[12.5px] font-bold mb-1.5 text-[#D4D5DC]">
+                    Full name
+                  </label>
+                  <input
+                    id="signin-fullname"
+                    type="text"
+                    required
+                    placeholder="Andri Pratama"
+                    value={fullName}
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      setAuthError(null);
+                    }}
+                    className="w-full h-11 px-3.5 rounded-xl bg-[#111217] border border-white/10 text-[14px] font-medium text-white outline-none focus:border-white/30"
+                  />
+                </div>
+              )}
+
               <div>
                 <label htmlFor="signin-email" className="block text-[12.5px] font-bold mb-1.5 text-[#D4D5DC]">
-                  Work email or username
+                  {mode === 'signup' ? 'Work email' : 'Work email or username'}
                 </label>
                 <input
                   id="signin-email"
-                  type="text"
+                  type={mode === 'signup' ? 'email' : 'text'}
                   required
+                  placeholder="you@kodekilat.id"
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
@@ -119,6 +165,8 @@ export function SignInView() {
                   id="signin-password"
                   type="password"
                   required
+                  minLength={mode === 'signup' ? 6 : undefined}
+                  placeholder="••••••••"
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
@@ -134,13 +182,44 @@ export function SignInView() {
                 </div>
               )}
 
+              {authInfo && (
+                <div className="px-3 py-2 rounded-xl text-[12.5px] font-bold bg-emerald-500/15 text-emerald-300">
+                  {authInfo}
+                </div>
+              )}
+
               <button
                 type="submit"
-                className="w-full h-12 rounded-full bg-[#F5F5F4] text-[#121316] font-extrabold text-[14.5px] inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer mt-1"
+                disabled={submitting}
+                className="w-full h-12 rounded-full bg-[#F5F5F4] text-[#121316] font-extrabold text-[14.5px] inline-flex items-center justify-center gap-2 hover:opacity-92 transition-opacity cursor-pointer mt-1 disabled:opacity-60"
               >
-                <span>Sign in</span>
+                <span>
+                  {submitting
+                    ? 'Please wait...'
+                    : mode === 'signin'
+                    ? 'Sign in'
+                    : 'Create account'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
+
+              {isSupabaseAuthEnabled && (
+                <div className="text-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode((m) => (m === 'signin' ? 'signup' : 'signin'));
+                      setAuthError(null);
+                      setAuthInfo(null);
+                    }}
+                    className="text-[12.5px] font-bold text-[#A0A2AC] hover:text-white transition-colors cursor-pointer"
+                  >
+                    {mode === 'signin'
+                      ? "Don't have an account? Create one"
+                      : 'Already have an account? Sign in'}
+                  </button>
+                </div>
+              )}
             </form>
           </div>
 
@@ -153,7 +232,9 @@ export function SignInView() {
             </div>
 
             <div className="pt-3 border-t border-white/8 text-[12px] text-[#7D808C] leading-relaxed">
-              Demo workspace: any details work, and nothing leaves this browser.
+              {isSupabaseAuthEnabled
+                ? 'Protected by Supabase Auth. Sign in with your registered email and password.'
+                : 'Demo workspace: any details work, and nothing leaves this browser.'}
             </div>
           </div>
         </div>

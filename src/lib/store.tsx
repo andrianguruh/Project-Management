@@ -13,6 +13,7 @@ import {
 } from './permissions';
 import { CURRENT_SEED_VERSION, createSeedData } from './seed';
 import { TASK_STATUS_META } from './status';
+import { isSupabaseConfigured, supabase } from './supabase';
 import type {
   DataSnapshot,
   NotificationItem,
@@ -216,6 +217,9 @@ interface StoreContextValue {
   notifications: NotificationItem[];
   currentUser: Person;
   isSignedIn: boolean;
+  authLoading: boolean;
+  authUserEmail: string | null;
+  isSupabaseAuthEnabled: boolean;
 
   // Theme
   themePreference: ThemePreference;
@@ -271,8 +275,13 @@ interface StoreContextValue {
   undoLastAction: () => void;
 
   // Domain Actions
-  signIn: (identifier?: string, password?: string) => { ok: boolean; error?: string };
-  signOut: () => void;
+  signIn: (identifier?: string, password?: string) => Promise<{ ok: boolean; error?: string }>;
+  signUp: (
+    email: string,
+    password: string,
+    fullName?: string
+  ) => Promise<{ ok: boolean; error?: string; needsEmailConfirmation?: boolean }>;
+  signOut: () => Promise<void>;
   switchCurrentUser: (personId: string) => void;
   updateWorkspace: (patch: Partial<Workspace>) => void;
   toggleRoleMenuPermission: (role: string, menuId: SidebarMenuId) => void;
@@ -320,6 +329,95 @@ function computeInitials(name: string): string {
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [today] = useState<string>(() => getTodayISO());
   const [data, setData] = useState<PersistedData>(() => loadInitialData());
+  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
+  const [authUserEmail, setAuthUserEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setAuthLoading(false);
+      return;
+    }
+
+    let mounted = true;
+
+    const syncSession = (email: string | null, fullName?: string) => {
+      if (!mounted) return;
+      setAuthUserEmail(email);
+      if (!email) {
+        setData((prev) => (prev.isSignedIn ? { ...prev, isSignedIn: false } : prev));
+        return;
+      }
+
+      setData((prev) => {
+        const matched = prev.people.find(
+          (p) => p.email.trim().toLowerCase() === email.trim().toLowerCase()
+        );
+        if (matched) {
+          return {
+            ...prev,
+            isSignedIn: true,
+            currentUserId: matched.id,
+          };
+        }
+
+        const displayName =
+          (fullName && fullName.trim()) ||
+          email
+            .split('@')[0]
+            .replace(/[._-]+/g, ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase());
+        const newPerson: Person = {
+          id: `user-${Date.now()}`,
+          name: displayName,
+          firstName: displayName.split(/\s+/)[0] || displayName,
+          username: email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, ''),
+          role: 'Project Manager',
+          email,
+          hoursPerDay: 8,
+          initials: computeInitials(displayName),
+          avatarBg: '#D4E4FF',
+          avatarText: '#19428A',
+        };
+        return {
+          ...prev,
+          people: [...prev.people, newPerson],
+          isSignedIn: true,
+          currentUserId: newPerson.id,
+        };
+      });
+    };
+
+    supabase.auth
+      .getSession()
+      .then(({ data: sessionData }) => {
+        const user = sessionData.session?.user;
+        const metaName =
+          typeof user?.user_metadata?.full_name === 'string'
+            ? user.user_metadata.full_name
+            : undefined;
+        syncSession(user?.email ?? null, metaName);
+      })
+      .finally(() => {
+        if (mounted) setAuthLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user;
+      const metaName =
+        typeof user?.user_metadata?.full_name === 'string'
+          ? user.user_metadata.full_name
+          : undefined;
+      syncSession(user?.email ?? null, metaName);
+      if (mounted) setAuthLoading(false);
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (data.seedVersion !== CURRENT_SEED_VERSION) {
@@ -542,8 +640,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [currentUser, pushToast]);
 
   const signIn = useCallback(
-    (identifier?: string, password?: string): { ok: boolean; error?: string } => {
-      const q = (identifier ?? '').trim().toLowerCase();
+    async (identifier?: string, password?: string): Promise<{ ok: boolean; error?: string }> => {
+      const rawIdentifier = (identifier ?? '').trim();
+      const q = rawIdentifier.toLowerCase();
       const matched = q
         ? data.people.find(
             (p) =>
@@ -552,6 +651,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               p.firstName.toLowerCase() === q
           )
         : undefined;
+
+      if (isSupabaseConfigured && supabase) {
+        const resolvedEmail = rawIdentifier.includes('@')
+          ? rawIdentifier
+          : matched?.email ?? '';
+        if (!resolvedEmail) {
+          return { ok: false, error: 'Masukkan email yang terdaftar di Supabase Auth.' };
+        }
+        if (!password || password === '••••••••••••••') {
+          return { ok: false, error: 'Masukkan password akun Supabase Anda.' };
+        }
+        const { error } = await supabase.auth.signInWithPassword({
+          email: resolvedEmail,
+          password,
+        });
+        if (error) {
+          return { ok: false, error: error.message };
+        }
+        return { ok: true };
+      }
 
       if (matched && matched.password && password && password !== matched.password && password !== '••••••••••••••') {
         return { ok: false, error: 'Password tidak sesuai untuk akun tersebut.' };
@@ -567,9 +686,45 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [data.people]
   );
 
-  const signOut = useCallback(() => {
+  const signUp = useCallback(
+    async (
+      email: string,
+      password: string,
+      fullName?: string
+    ): Promise<{ ok: boolean; error?: string; needsEmailConfirmation?: boolean }> => {
+      if (!isSupabaseConfigured || !supabase) {
+        return { ok: false, error: 'Supabase belum dikonfigurasi.' };
+      }
+      const cleanEmail = email.trim();
+      if (!cleanEmail || !password) {
+        return { ok: false, error: 'Email dan password wajib diisi.' };
+      }
+      const { data: signUpData, error } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          data: {
+            full_name: fullName?.trim() || undefined,
+          },
+        },
+      });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      return {
+        ok: true,
+        needsEmailConfirmation: !signUpData.session,
+      };
+    },
+    []
+  );
+
+  const signOut = useCallback(async () => {
     setSelectedTaskId(null);
     setCommandOpen(false);
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut();
+    }
     setData((prev) => ({ ...prev, isSignedIn: false }));
   }, []);
 
@@ -1260,6 +1415,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     notifications: data.notifications,
     currentUser,
     isSignedIn: data.isSignedIn,
+    authLoading,
+    authUserEmail,
+    isSupabaseAuthEnabled: isSupabaseConfigured,
 
     themePreference,
     resolvedTheme,
@@ -1316,6 +1474,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     undoLastAction,
 
     signIn,
+    signUp,
     signOut,
     switchCurrentUser,
     updateWorkspace,
