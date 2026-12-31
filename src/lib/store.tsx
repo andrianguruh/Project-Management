@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteDocBlob } from './docs-db';
 import { formatDateRange, getEndDate, getTodayISO } from './dates';
 import {
@@ -14,6 +14,11 @@ import {
 import { CURRENT_SEED_VERSION, createSeedData } from './seed';
 import { TASK_STATUS_META } from './status';
 import { isSupabaseConfigured, supabase } from './supabase';
+import {
+  fetchWorkspaceFromSupabase,
+  saveWorkspaceToSupabase,
+  subscribeWorkspaceChanges,
+} from './workspace-sync';
 import type {
   DataSnapshot,
   NotificationItem,
@@ -331,6 +336,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<PersistedData>(() => loadInitialData());
   const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
   const [authUserEmail, setAuthUserEmail] = useState<string | null>(null);
+  const remoteHydratedRef = useRef<boolean>(false);
+  const skipNextRemoteSaveRef = useRef<boolean>(false);
+  const latestDataRef = useRef<PersistedData>(data);
+  latestDataRef.current = data;
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
@@ -467,6 +476,118 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // ignore quota errors
     }
   }, [data]);
+
+  // Hydrate & subscribe to Supabase workspace_state once authenticated
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !data.isSignedIn || !authUserEmail) {
+      remoteHydratedRef.current = false;
+      return;
+    }
+
+    let active = true;
+
+    const hydrate = async () => {
+      const { data: remote, error } = await fetchWorkspaceFromSupabase();
+      if (!active) return;
+
+      if (error) {
+        console.warn('[Supabase sync] fetch skipped:', error);
+        return;
+      }
+
+      if (remote && remote.projects.length > 0) {
+        skipNextRemoteSaveRef.current = true;
+        remoteHydratedRef.current = true;
+        setData((prev) => {
+          const matchedUser = remote.people.find(
+            (p) => p.email.trim().toLowerCase() === authUserEmail.trim().toLowerCase()
+          );
+          return {
+            ...prev,
+            workspace: remote.workspace,
+            people: remote.people,
+            projects: remote.projects,
+            tasks: remote.tasks,
+            documents: remote.documents,
+            rolePermissions: remote.rolePermissions,
+            notifications: remote.notifications,
+            currentUserId: matchedUser ? matchedUser.id : prev.currentUserId,
+          };
+        });
+      } else {
+        // First time: seed Supabase with current local workspace data
+        const snap = latestDataRef.current;
+        const res = await saveWorkspaceToSupabase({
+          workspace: snap.workspace,
+          people: snap.people,
+          projects: snap.projects,
+          tasks: snap.tasks,
+          documents: snap.documents ?? [],
+          rolePermissions: snap.rolePermissions ?? {},
+          notifications: snap.notifications,
+        });
+        if (active && res.ok) {
+          remoteHydratedRef.current = true;
+        }
+      }
+    };
+
+    void hydrate();
+
+    const unsubscribe = subscribeWorkspaceChanges((remote) => {
+      if (!active) return;
+      skipNextRemoteSaveRef.current = true;
+      setData((prev) => ({
+        ...prev,
+        workspace: remote.workspace,
+        people: remote.people,
+        projects: remote.projects,
+        tasks: remote.tasks,
+        documents: remote.documents,
+        rolePermissions: remote.rolePermissions,
+        notifications: remote.notifications,
+      }));
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [authUserEmail, data.isSignedIn]);
+
+  // Debounced auto-save to Supabase whenever workspace data changes
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !data.isSignedIn || !authUserEmail) return;
+    if (!remoteHydratedRef.current) return;
+    if (skipNextRemoteSaveRef.current) {
+      skipNextRemoteSaveRef.current = false;
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void saveWorkspaceToSupabase({
+        workspace: data.workspace,
+        people: data.people,
+        projects: data.projects,
+        tasks: data.tasks,
+        documents: data.documents ?? [],
+        rolePermissions: data.rolePermissions ?? {},
+        notifications: data.notifications,
+      });
+    }, 500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    authUserEmail,
+    data.isSignedIn,
+    data.workspace,
+    data.people,
+    data.projects,
+    data.tasks,
+    data.documents,
+    data.rolePermissions,
+    data.notifications,
+  ]);
 
   const [route, setRoute] = useState<RouteState>({ page: 'timeline' });
   const [timelineSpanWeeks, setTimelineSpanWeeks] = useState<2 | 6>(6);

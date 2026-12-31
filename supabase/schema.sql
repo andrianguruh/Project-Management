@@ -1,7 +1,8 @@
 -- Project Management Dashboard (Kode Kilat Digital)
--- Supabase Auth Profiles & Sidebar Role Permissions Schema
+-- Supabase Auth Profiles + Full Workspace Database Sync Schema
 -- Run this once in Supabase Dashboard -> SQL Editor
 
+-- 1. User Profiles (linked to Supabase Auth)
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   email text not null unique,
@@ -17,14 +18,16 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
--- Authenticated users can read team profiles
+grant select, insert, update on public.profiles to authenticated;
+
+drop policy if exists "profiles_select_authenticated" on public.profiles;
 create policy "profiles_select_authenticated"
   on public.profiles
   for select
   to authenticated
   using (true);
 
--- Users can update their own profile (non-admin cannot escalate role via trigger/policy)
+drop policy if exists "profiles_update_own" on public.profiles;
 create policy "profiles_update_own"
   on public.profiles
   for update
@@ -32,14 +35,13 @@ create policy "profiles_update_own"
   using ((select auth.uid()) = id)
   with check ((select auth.uid()) = id);
 
--- Users can insert their own profile row
+drop policy if exists "profiles_insert_own" on public.profiles;
 create policy "profiles_insert_own"
   on public.profiles
   for insert
   to authenticated
   with check ((select auth.uid()) = id);
 
--- Auto-create a profile row whenever a new user signs up via Supabase Auth
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -72,3 +74,57 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- 2. Shared Workspace State (Projects, Tasks, People, Docs metadata, Role Permissions)
+create table if not exists public.workspace_state (
+  id text primary key default 'default',
+  workspace jsonb not null,
+  people jsonb not null default '[]'::jsonb,
+  projects jsonb not null default '[]'::jsonb,
+  tasks jsonb not null default '[]'::jsonb,
+  documents jsonb not null default '[]'::jsonb,
+  role_permissions jsonb not null default '{}'::jsonb,
+  notifications jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now(),
+  updated_by uuid references auth.users (id)
+);
+
+alter table public.workspace_state enable row level security;
+
+grant select, insert, update on public.workspace_state to authenticated;
+
+drop policy if exists "workspace_state_select_authenticated" on public.workspace_state;
+create policy "workspace_state_select_authenticated"
+  on public.workspace_state
+  for select
+  to authenticated
+  using (true);
+
+drop policy if exists "workspace_state_insert_authenticated" on public.workspace_state;
+create policy "workspace_state_insert_authenticated"
+  on public.workspace_state
+  for insert
+  to authenticated
+  with check (id = 'default');
+
+drop policy if exists "workspace_state_update_authenticated" on public.workspace_state;
+create policy "workspace_state_update_authenticated"
+  on public.workspace_state
+  for update
+  to authenticated
+  using (id = 'default')
+  with check (id = 'default');
+
+-- Enable Realtime sync for workspace_state
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'workspace_state'
+  ) then
+    alter publication supabase_realtime add table public.workspace_state;
+  end if;
+end $$;
