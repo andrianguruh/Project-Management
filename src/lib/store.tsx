@@ -176,7 +176,8 @@ export interface TaskInput {
   splitEffort?: boolean;
   startDate: string;
   durationDays: number;
-  hoursPerWeek: number;
+  effortHours: number;
+  hoursPerWeek?: number;
   status: TaskStatus;
   priority: TaskPriority;
 }
@@ -264,6 +265,7 @@ interface StoreContextValue {
   setTaskPriority: (taskId: string, priority: TaskPriority) => void;
   toggleTaskAssignee: (taskId: string, personId: string) => void;
   saveTask: (input: TaskInput) => void;
+  duplicateTask: (taskId: string) => void;
   deleteTask: (taskId: string) => void;
 
   toggleChecklistItem: (taskId: string, itemId: string) => void;
@@ -644,7 +646,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     splitEffort,
                     startDate: input.startDate,
                     durationDays: Math.max(1, input.durationDays),
-                    hoursPerWeek: Math.max(1, input.hoursPerWeek),
+                    effortHours: Math.max(0, input.effortHours),
+                    hoursPerWeek: Number((Math.max(0, input.effortHours) * 5).toFixed(2)),
                     status: input.status,
                     priority: input.priority,
                     completedAt:
@@ -665,7 +668,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           splitEffort,
           startDate: input.startDate,
           durationDays: Math.max(1, input.durationDays),
-          hoursPerWeek: Math.max(1, input.hoursPerWeek),
+          effortHours: Math.max(0, input.effortHours),
+          hoursPerWeek: Number((Math.max(0, input.effortHours) * 5).toFixed(2)),
           status: input.status,
           priority: input.priority,
           completedAt: input.status === 'done' ? today : undefined,
@@ -682,6 +686,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setTaskModalState({ open: false });
     },
     [makeSnapshot, pushToast, today]
+  );
+
+  const duplicateTask = useCallback(
+    (taskId: string) => {
+      let createdCopy: Task | null = null;
+      setData((prev) => {
+        const source = prev.tasks.find((t) => t.id === taskId);
+        if (!source) return prev;
+        const snap = makeSnapshot(prev);
+        const now = Date.now();
+        createdCopy = {
+          ...source,
+          id: `task-${now}`,
+          title: `${source.title} (Copy)`,
+          status: 'todo',
+          completedAt: undefined,
+          checklist: source.checklist.map((c, idx) => ({
+            ...c,
+            id: `chk-${now}-${idx}`,
+            done: false,
+          })),
+          comments: [],
+        };
+        pushToast(`Duplicated "${source.title}"`, snap);
+        return {
+          ...prev,
+          tasks: [...prev.tasks, createdCopy],
+        };
+      });
+      if (createdCopy) {
+        setSelectedTaskId((createdCopy as Task).id);
+        setTaskModalState({ open: true, task: createdCopy });
+      }
+    },
+    [makeSnapshot, pushToast]
   );
 
   const deleteTask = useCallback(
@@ -1188,6 +1227,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setTaskPriority,
     toggleTaskAssignee,
     saveTask,
+    duplicateTask,
     deleteTask,
 
     toggleChecklistItem,

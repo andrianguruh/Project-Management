@@ -333,7 +333,7 @@ export function TimelinePage() {
               {teamWeek.totalBooked}
             </span>
             <span className="text-[17px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              /{teamWeek.weeklyCapacity} h
+              /{teamWeek.weeklyCapacity} Hr
             </span>
           </div>
 
@@ -344,7 +344,7 @@ export function TimelinePage() {
               style={{ borderColor: 'var(--border-strong)' }}
             >
               <span className="text-[10.5px] font-bold tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                {Math.round(teamWeek.dailyCapacity)} h a day
+                {Math.round(teamWeek.dailyCapacity)} Hr / day
               </span>
             </div>
 
@@ -581,9 +581,9 @@ export function TimelinePage() {
               >
                 {(
                   [
-                    { id: 'both', label: 'Schedule + Member h/wk' },
+                    { id: 'both', label: 'Schedule + Member Hr/wk' },
                     { id: 'gantt', label: 'Schedule only' },
-                    { id: 'load', label: 'Member h/wk only' },
+                    { id: 'load', label: 'Member Hr/wk only' },
                   ] as const
                 ).map((m) => {
                   const active = timelineMode === m.id;
@@ -670,7 +670,7 @@ export function TimelinePage() {
                             : 'var(--text-muted)',
                       }}
                     >
-                      {pHours.booked}h
+                      {pHours.booked} Hr
                     </span>
                   )}
                 </button>

@@ -8,8 +8,10 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatEffortDuration,
   getMemberWeeklyTimelineMatrix,
   getProjectColorVars,
+  getTaskEffortHours,
   getTaskEndDate,
   getWeekProjectsAndTasksBreakdown,
 } from '../lib/capacity';
@@ -185,7 +187,7 @@ export function MemberWeeklyLoadMatrix({
                         className="text-[11px] truncate tabular-nums"
                         style={{ color: 'var(--text-secondary)' }}
                       >
-                        {person.role} · {Math.round(person.hoursPerDay * 5)}h/wk
+                        {person.role} · {Math.round(person.hoursPerDay * 5)} Hr/wk
                       </div>
                     </div>
                   </div>
@@ -224,7 +226,7 @@ export function MemberWeeklyLoadMatrix({
                         <span className="text-[13px] font-extrabold leading-tight">
                           {fmtHours(cell.bookedHours)}
                           <span className="text-[11px] font-semibold opacity-75">
-                            /{fmtHours(cell.capacityHours)}h
+                            /{fmtHours(cell.capacityHours)} Hr
                           </span>
                         </span>
                         <span className="text-[10px] font-bold opacity-80 leading-tight">
@@ -266,7 +268,7 @@ export function MemberWeeklyLoadMatrix({
                       <div className="text-[12.5px] font-extrabold">
                         {tot.bookedHours}
                         <span className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                          /{tot.capacityHours}h
+                          /{tot.capacityHours} Hr
                         </span>
                       </div>
                       <div className="text-[10px] font-bold" style={{ color: 'var(--text-secondary)' }}>
@@ -305,13 +307,13 @@ export function MemberWeeklyLoadMatrix({
                       : 'var(--text-secondary)',
                   }}
                 >
-                  {fmtHours(activeInspection.cell.bookedHours)} of{' '}
-                  {fmtHours(activeInspection.cell.capacityHours)} h booked
+                  {formatEffortDuration(activeInspection.cell.bookedHours)} of{' '}
+                  {fmtHours(activeInspection.cell.capacityHours)} Hr booked
                   {activeInspection.cell.overHours > 0
-                    ? ` · ${fmtHours(activeInspection.cell.overHours)} h over weekly limit`
+                    ? ` · ${formatEffortDuration(activeInspection.cell.overHours)} over weekly limit`
                     : activeInspection.cell.hasOverbookedDay
                       ? ' · Daily limit exceeded on overlapping days'
-                      : ` · ${fmtHours(activeInspection.cell.freeHours)} h free`}
+                      : ` · ${formatEffortDuration(activeInspection.cell.freeHours)} free`}
                 </div>
               </div>
             </div>
@@ -363,14 +365,14 @@ export function MemberWeeklyLoadMatrix({
                           style={{ color: 'var(--text-secondary)' }}
                         >
                           {sl.project.name} · {sl.activeDays} workday
-                          {sl.activeDays === 1 ? '' : 's'} ({sl.task.hoursPerWeek} h/wk rate)
+                          {sl.activeDays === 1 ? '' : 's'} ({formatEffortDuration(getTaskEffortHours(sl.task))})
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0 tabular-nums">
                       <span className="text-[13.5px] font-extrabold">
-                        {fmtHours(sl.weekHours)} h
+                        {formatEffortDuration(sl.weekHours)}
                       </span>
                       <span
                         className="w-16 h-1.5 rounded-full overflow-hidden hidden sm:inline-block"
@@ -439,7 +441,7 @@ export function WeeklyFocusBreakdownSection() {
                 border: '1px solid var(--border-subtle)',
               }}
             >
-              {breakdown.totalBookedHours} / {breakdown.totalCapacityHours} h ({breakdown.utilizationPct}%)
+              {breakdown.totalBookedHours} / {breakdown.totalCapacityHours} Hr ({breakdown.utilizationPct}%)
             </span>
           </div>
           <p
@@ -583,7 +585,7 @@ export function WeeklyFocusBreakdownSection() {
                           color: pVars.text,
                         }}
                       >
-                        {fmtHours(group.weekHours)} h this week
+                        {formatEffortDuration(group.weekHours)} this week
                       </span>
                     </div>
 
@@ -658,7 +660,7 @@ export function WeeklyFocusBreakdownSection() {
                               <span>
                                 {item.isCarryOver
                                   ? 'Overdue carry-over'
-                                  : `${item.workdaysActive} workday${item.workdaysActive === 1 ? '' : 's'} (${item.task.hoursPerWeek} h/wk)`}
+                                  : `${item.workdaysActive} workday${item.workdaysActive === 1 ? '' : 's'} (${formatEffortDuration(getTaskEffortHours(item.task))})`}
                               </span>
                             </div>
                           </div>
@@ -666,8 +668,8 @@ export function WeeklyFocusBreakdownSection() {
                           <div className="text-right shrink-0 tabular-nums">
                             <div className="text-[15px] font-extrabold">
                               {item.isCarryOver
-                                ? `${item.task.hoursPerWeek}h/wk`
-                                : `${fmtHours(item.weekHours)} h`}
+                                ? formatEffortDuration(getTaskEffortHours(item.task))
+                                : formatEffortDuration(item.weekHours)}
                             </div>
                             <div
                               className="text-[10.5px] font-semibold"
@@ -701,7 +703,7 @@ export function WeeklyFocusBreakdownSection() {
                         <Avatar person={m.person} size="xs" />
                         <span>{m.person.firstName}</span>
                         <span style={{ color: 'var(--text-secondary)' }}>
-                          {fmtHours(m.hours)}h
+                          {formatEffortDuration(m.hours)}
                         </span>
                       </span>
                     ))}
@@ -746,14 +748,14 @@ export function WeeklyFocusBreakdownSection() {
                     {fmtHours(m.bookedHours)}
                   </span>
                   <span className="text-[12px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    /{fmtHours(m.capacityHours)} h
+                    /{fmtHours(m.capacityHours)} Hr
                   </span>
                 </div>
               </div>
 
               {m.tasks.length === 0 ? (
                 <div className="text-[12px] py-2" style={{ color: 'var(--text-muted)' }}>
-                  0 h booked this week
+                  0 Hr booked this week
                 </div>
               ) : (
                 <div className="space-y-1.5">
@@ -784,8 +786,8 @@ export function WeeklyFocusBreakdownSection() {
                       </span>
                       <span className="text-[12.5px] font-extrabold tabular-nums shrink-0">
                         {item.isCarryOver
-                          ? `${item.task.hoursPerWeek}h/wk`
-                          : `${fmtHours(item.weekHours)} h`}
+                          ? formatEffortDuration(getTaskEffortHours(item.task))
+                          : formatEffortDuration(item.weekHours)}
                       </span>
                     </button>
                   ))}

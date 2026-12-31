@@ -5,6 +5,7 @@ import {
   Calendar,
   Check,
   Clock,
+  Copy,
   Equal,
   Pencil,
   Plus,
@@ -14,10 +15,11 @@ import {
   X,
 } from 'lucide-react';
 import {
-  getTaskDailyHoursForPerson,
+  formatEffortDuration,
+  getTaskEffortHours,
+  getTaskEffortHoursForPerson,
   getTaskEndDate,
   getTaskParticipantIds,
-  getTaskWeeklyHoursForPerson,
 } from '../lib/capacity';
 import { formatDateRange, formatTaskStartRelation } from '../lib/dates';
 import { useStore } from '../lib/store';
@@ -34,6 +36,7 @@ export function TaskDetailPanel() {
     selectedTaskId,
     closeTaskPanel,
     openEditTaskModal,
+    duplicateTask,
     deleteTask,
     setTaskStatus,
     setTaskPriority,
@@ -59,13 +62,10 @@ export function TaskDetailPanel() {
 
   const participantIds = getTaskParticipantIds(task);
   const sampleWorkerId = participantIds[0] ?? owner.id;
-  const perPersonWeekly = getTaskWeeklyHoursForPerson(task, sampleWorkerId);
-  const perPersonDaily = getTaskDailyHoursForPerson(task, sampleWorkerId);
-  const dailyMins = Math.round(perPersonDaily * 60);
-  const dailyLabel =
-    dailyMins % 60 === 0
-      ? `${Math.floor(dailyMins / 60)}j`
-      : `${Math.floor(dailyMins / 60)}j ${dailyMins % 60}m`;
+  const totalTaskEffort = getTaskEffortHours(task);
+  const perPersonEffort = getTaskEffortHoursForPerson(task, sampleWorkerId);
+  const totalEffortLabel = formatEffortDuration(totalTaskEffort);
+  const perPersonEffortLabel = formatEffortDuration(perPersonEffort);
 
   const endIso = getTaskEndDate(task);
   const doneCheckCount = task.checklist.filter((c) => c.done).length;
@@ -96,6 +96,16 @@ export function TaskDetailPanel() {
       <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
         <ClientBadge client={project.name} color={project.color} />
         <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => duplicateTask(task.id)}
+            aria-label="Duplicate task"
+            title="Duplicate task"
+            className="w-8 h-8 rounded-full inline-flex items-center justify-center transition-colors hover:bg-[var(--bg-surface-subtle)] cursor-pointer"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <Copy className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={() => openEditTaskModal(task)}
@@ -355,41 +365,21 @@ export function TaskDetailPanel() {
                 {participantIds.length > 1 ? (
                   <>
                     <div className="font-bold leading-tight">
-                      {dailyLabel}/hari per orang ({participantIds.length} orang)
+                      {perPersonEffortLabel} per orang ({participantIds.length} orang)
                     </div>
                     <div className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                      {Number(perPersonWeekly.toFixed(2))} h/wk tiap orang ·{' '}
                       {task.splitEffort !== false
-                        ? `${task.hoursPerWeek} h/wk dibagi`
-                        : `${Number((task.hoursPerWeek * participantIds.length).toFixed(2))} h/wk total`}
+                        ? `Total ${totalEffortLabel} dibagi rata`
+                        : `Total ${formatEffortDuration(totalTaskEffort * participantIds.length)}`}
                     </div>
                   </>
                 ) : (
-                  <>
-                    <div className="font-bold leading-tight">{dailyLabel} / hari</div>
-                    <div className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                      {task.hoursPerWeek} jam per minggu
-                    </div>
-                  </>
+                  <div className="font-bold leading-tight">{totalEffortLabel}</div>
                 )}
               </div>
             </div>
           </div>
         </div>
-
-        {/* Brief */}
-        {task.brief && (
-          <div
-            className="p-3.5 rounded-2xl text-[13.5px] leading-relaxed"
-            style={{
-              backgroundColor: 'var(--bg-surface-subtle)',
-              color: 'var(--text-primary)',
-              borderTop: `3px solid var(--proj-${project.color}-solid)`,
-            }}
-          >
-            {task.brief}
-          </div>
-        )}
 
         {/* Checklist */}
         <div>

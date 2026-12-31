@@ -188,10 +188,10 @@ export function TeamModal() {
                         }}
                         className="w-full h-9 px-2.5 rounded-xl text-[13px] font-bold tabular-nums outline-none"
                       >
-                        <option value={8}>8 h/day (40 h/wk)</option>
-                        <option value={6.4}>6.4 h/day (32 h/wk)</option>
-                        <option value={4.8}>4.8 h/day (24 h/wk)</option>
-                        <option value={4}>4 h/day (20 h/wk)</option>
+                        <option value={8}>8 Hr/day (40 Hr/wk)</option>
+                        <option value={6.4}>6.4 Hr/day (32 Hr/wk)</option>
+                        <option value={4.8}>4.8 Hr/day (24 Hr/wk)</option>
+                        <option value={4}>4 Hr/day (20 Hr/wk)</option>
                       </select>
                     </div>
                   </div>
@@ -273,7 +273,7 @@ export function TeamModal() {
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    {person.hoursPerDay} h/d
+                    {person.hoursPerDay} Hr/d
                   </span>
 
                   <button
@@ -389,10 +389,10 @@ export function TeamModal() {
               }}
               className="h-9 px-2.5 rounded-xl text-[13px] font-bold tabular-nums outline-none"
             >
-              <option value={8}>8 h / day (40h/wk)</option>
-              <option value={6.4}>6.4 h / day (32h/wk)</option>
-              <option value={4.8}>4.8 h / day (24h/wk)</option>
-              <option value={4}>4 h / day (20h/wk)</option>
+              <option value={8}>8 Hr / day (40 Hr/wk)</option>
+              <option value={6.4}>6.4 Hr / day (32 Hr/wk)</option>
+              <option value={4.8}>4.8 Hr / day (24 Hr/wk)</option>
+              <option value={4}>4 Hr / day (20 Hr/wk)</option>
             </select>
           </div>
           <div className="flex items-center justify-between gap-2">

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -6,6 +6,8 @@ import {
   Calendar,
   Check,
   CheckSquare,
+  ChevronLeft,
+  ChevronRight,
   Columns3,
   List,
   MessageSquare,
@@ -17,7 +19,9 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatEffortDuration,
   getProjectColorVars,
+  getTaskEffortHours,
   getTaskEndDate,
   getTaskParticipantIds,
   isPersonAssignedToTask,
@@ -52,6 +56,8 @@ function StatusGlyph({ status }: { status: TaskStatus }) {
   );
 }
 
+const TASKS_PER_PAGE = 10;
+
 export function TasksPage() {
   const {
     today,
@@ -67,6 +73,33 @@ export function TasksPage() {
 
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dropTargetCol, setDropTargetCol] = useState<TaskStatus | null>(null);
+  const [groupPages, setGroupPages] = useState<Record<string, number>>({});
+
+  // Reset pagination when filters or view mode change
+  useEffect(() => {
+    setGroupPages({});
+  }, [
+    taskFilters.projectId,
+    taskFilters.ownerId,
+    taskFilters.lateOnly,
+    taskFilters.dateFrom,
+    taskFilters.dateTo,
+    taskFilters.groupBy,
+    taskFilters.sortDirection,
+  ]);
+
+  const getPage = (key: string, totalItems: number) => {
+    const totalPages = Math.max(1, Math.ceil(totalItems / TASKS_PER_PAGE));
+    const current = groupPages[key] ?? 1;
+    return {
+      page: Math.min(current, totalPages),
+      totalPages,
+    };
+  };
+
+  const setPage = (key: string, nextPage: number) => {
+    setGroupPages((prev) => ({ ...prev, [key]: Math.max(1, nextPage) }));
+  };
 
   const peopleMap = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
@@ -534,7 +567,7 @@ export function TasksPage() {
                     </button>
                   </th>
                   <th scope="col" className="pb-3 font-bold w-[10%]">
-                    Hours
+                    Effort
                   </th>
                   <th scope="col" className="pb-3 pr-2 text-right font-bold w-[110px]">
                     <span className="sr-only">Quick status</span>
@@ -555,7 +588,12 @@ export function TasksPage() {
                   </tr>
                 </tbody>
               ) : (
-                listGroups.map((group) => (
+                listGroups.map((group) => {
+                  const { page, totalPages } = getPage(`list-${group.id}`, group.items.length);
+                  const startIdx = (page - 1) * TASKS_PER_PAGE;
+                  const pagedItems = group.items.slice(startIdx, startIdx + TASKS_PER_PAGE);
+
+                  return (
                   <tbody key={group.id}>
                     {/* Group Header Row */}
                     <tr>
@@ -582,8 +620,8 @@ export function TasksPage() {
                       </td>
                     </tr>
 
-                    {/* Tasks in Group */}
-                    {group.items.map((task) => {
+                    {/* Tasks in Group (Paginated max 10) */}
+                    {pagedItems.map((task) => {
                       const proj = projectMap.get(task.projectId) ?? projects[0];
                       const pVars = getProjectColorVars(proj.color);
                       const owner = peopleMap.get(task.ownerId) ?? people[0];
@@ -737,12 +775,12 @@ export function TasksPage() {
                             )}
                           </td>
 
-                          {/* Hours column */}
+                          {/* Effort column */}
                           <td
                             className="py-3 pr-3 text-[12.5px] font-semibold tabular-nums"
                             style={{ color: 'var(--text-secondary)' }}
                           >
-                            {task.hoursPerWeek} h/wk
+                            {formatEffortDuration(getTaskEffortHours(task))}
                           </td>
 
                           {/* Action column */}
@@ -752,8 +790,53 @@ export function TasksPage() {
                         </tr>
                       );
                     })}
+
+                    {/* Per-Status Pagination Row */}
+                    {totalPages > 1 && (
+                      <tr>
+                        <td colSpan={6} className="pt-2 pb-3 px-2">
+                          <div className="flex items-center justify-between gap-2 text-[12px] font-semibold tabular-nums">
+                            <span style={{ color: 'var(--text-secondary)' }}>
+                              Showing {startIdx + 1}–{Math.min(startIdx + TASKS_PER_PAGE, group.items.length)} of {group.items.length}
+                            </span>
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={page <= 1}
+                                onClick={() => setPage(`list-${group.id}`, page - 1)}
+                                style={{
+                                  backgroundColor: 'var(--bg-surface-subtle)',
+                                  border: '1px solid var(--border-subtle)',
+                                }}
+                                className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 font-bold disabled:opacity-40 cursor-pointer disabled:cursor-default"
+                              >
+                                <ChevronLeft className="w-3.5 h-3.5" />
+                                <span>Prev</span>
+                              </button>
+                              <span className="px-2 font-bold">
+                                {page} / {totalPages}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={page >= totalPages}
+                                onClick={() => setPage(`list-${group.id}`, page + 1)}
+                                style={{
+                                  backgroundColor: 'var(--bg-surface-subtle)',
+                                  border: '1px solid var(--border-subtle)',
+                                }}
+                                className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 font-bold disabled:opacity-40 cursor-pointer disabled:cursor-default"
+                              >
+                                <span>Next</span>
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
-                ))
+                  );
+                })
               )}
             </table>
           </div>
@@ -768,6 +851,15 @@ export function TasksPage() {
         >
           {TASK_STATUS_LIST.map((col) => {
             const colTasks = filteredTasks.filter((t) => t.status === col.id);
+            const { page: colPage, totalPages: colTotalPages } = getPage(
+              `board-${col.id}`,
+              colTasks.length
+            );
+            const colStartIdx = (colPage - 1) * TASKS_PER_PAGE;
+            const pagedColTasks = colTasks.slice(
+              colStartIdx,
+              colStartIdx + TASKS_PER_PAGE
+            );
             const isDropActive = dropTargetCol === col.id;
 
             return (
@@ -843,7 +935,7 @@ export function TasksPage() {
                   </div>
                 ) : (
                   <div className="space-y-2.5">
-                    {colTasks.map((task) => {
+                    {pagedColTasks.map((task) => {
                       const proj = projectMap.get(task.projectId) ?? projects[0];
                       const pVars = getProjectColorVars(proj.color);
                       const owner = peopleMap.get(task.ownerId) ?? people[0];
@@ -976,6 +1068,49 @@ export function TasksPage() {
                         </article>
                       );
                     })}
+
+                    {/* Per-Column Board Pagination */}
+                    {colTotalPages > 1 && (
+                      <div
+                        className="pt-2 flex items-center justify-between gap-2 text-[11.5px] font-bold tabular-nums"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        <span>
+                          {colStartIdx + 1}–{Math.min(colStartIdx + TASKS_PER_PAGE, colTasks.length)} of {colTasks.length}
+                        </span>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={colPage <= 1}
+                            onClick={() => setPage(`board-${col.id}`, colPage - 1)}
+                            aria-label={`Previous page in ${col.label}`}
+                            style={{
+                              backgroundColor: 'var(--bg-surface-subtle)',
+                              border: '1px solid var(--border-subtle)',
+                            }}
+                            className="w-7 h-7 rounded-full inline-flex items-center justify-center disabled:opacity-40 cursor-pointer disabled:cursor-default"
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="px-1.5" style={{ color: 'var(--text-primary)' }}>
+                            {colPage}/{colTotalPages}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={colPage >= colTotalPages}
+                            onClick={() => setPage(`board-${col.id}`, colPage + 1)}
+                            aria-label={`Next page in ${col.label}`}
+                            style={{
+                              backgroundColor: 'var(--bg-surface-subtle)',
+                              border: '1px solid var(--border-subtle)',
+                            }}
+                            className="w-7 h-7 rounded-full inline-flex items-center justify-center disabled:opacity-40 cursor-pointer disabled:cursor-default"
+                          >
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </section>

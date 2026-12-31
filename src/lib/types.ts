@@ -85,7 +85,8 @@ export interface Task {
   priority: TaskPriority;
   startDate: string;    // YYYY-MM-DD
   durationDays: number; // >= 1 calendar days
-  hoursPerWeek: number; // effort hours per 5-day workweek
+  hoursPerWeek: number; // legacy field kept for compatibility
+  effortHours?: number; // total effort hours for this task (e.g. 1.5 = 1j 30m)
   completedAt?: string; // YYYY-MM-DD
   checklist: ChecklistItem[];
   comments: TaskComment[];

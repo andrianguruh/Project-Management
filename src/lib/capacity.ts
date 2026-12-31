@@ -42,27 +42,71 @@ export function isTaskLate(task: Task, todayIso: string): boolean {
   return diffDays(todayIso, getTaskEndDate(task)) < 0;
 }
 
-export function getTaskDailyHours(task: Pick<Task, 'hoursPerWeek'>): number {
-  return Number((task.hoursPerWeek / 5).toFixed(2));
+/** Total effort hours for a single task (not per-day or per-week). */
+export function getTaskEffortHours(
+  task: Pick<Task, 'effortHours' | 'hoursPerWeek'>
+): number {
+  if (typeof task.effortHours === 'number' && Number.isFinite(task.effortHours)) {
+    return Math.max(0, Number(task.effortHours.toFixed(4)));
+  }
+  // Backwards-compatible fallback for older tasks stored as hoursPerWeek
+  return Math.max(0, Number((task.hoursPerWeek / 5).toFixed(4)));
 }
 
-export function getTaskWeeklyHoursForPerson(
-  task: Pick<Task, 'ownerId' | 'assigneeIds' | 'hoursPerWeek' | 'splitEffort'>,
+export function formatEffortDuration(hours: number): string {
+  const totalMins = Math.max(0, Math.round(hours * 60));
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  if (h === 0 && m === 0) return '0 Min';
+  if (m === 0) return `${h} Hr`;
+  if (h === 0) return `${m} Min`;
+  return `${h} Hr ${m} Min`;
+}
+
+export function getTaskDailyHours(
+  task: Pick<Task, 'effortHours' | 'hoursPerWeek' | 'startDate' | 'durationDays'>
+): number {
+  const total = getTaskEffortHours(task);
+  let workdays = 0;
+  for (let i = 0; i < Math.max(1, task.durationDays); i += 1) {
+    if (!isWeekend(addDays(task.startDate, i))) workdays += 1;
+  }
+  return Number((total / Math.max(1, workdays)).toFixed(4));
+}
+
+export function getTaskEffortHoursForPerson(
+  task: Pick<Task, 'ownerId' | 'assigneeIds' | 'effortHours' | 'hoursPerWeek' | 'splitEffort'>,
   personId: string
 ): number {
   const participants = getTaskParticipantIds(task);
   if (!participants.includes(personId)) return 0;
+  const total = getTaskEffortHours(task);
   const shouldSplit = task.splitEffort !== false && participants.length > 1;
-  const weekly = shouldSplit ? task.hoursPerWeek / participants.length : task.hoursPerWeek;
-  return Number(weekly.toFixed(2));
+  const effort = shouldSplit ? total / participants.length : total;
+  return Number(effort.toFixed(4));
+}
+
+export function getTaskWeeklyHoursForPerson(
+  task: Pick<Task, 'ownerId' | 'assigneeIds' | 'effortHours' | 'hoursPerWeek' | 'splitEffort'>,
+  personId: string
+): number {
+  return getTaskEffortHoursForPerson(task, personId);
 }
 
 export function getTaskDailyHoursForPerson(
-  task: Pick<Task, 'ownerId' | 'assigneeIds' | 'hoursPerWeek' | 'splitEffort'>,
+  task: Pick<
+    Task,
+    'ownerId' | 'assigneeIds' | 'effortHours' | 'hoursPerWeek' | 'splitEffort' | 'startDate' | 'durationDays'
+  >,
   personId: string
 ): number {
-  const weekly = getTaskWeeklyHoursForPerson(task, personId);
-  return Number((weekly / 5).toFixed(2));
+  const personTotal = getTaskEffortHoursForPerson(task, personId);
+  if (personTotal <= 0) return 0;
+  let workdays = 0;
+  for (let i = 0; i < Math.max(1, task.durationDays); i += 1) {
+    if (!isWeekend(addDays(task.startDate, i))) workdays += 1;
+  }
+  return Number((personTotal / Math.max(1, workdays)).toFixed(4));
 }
 
 export function isTaskActiveOnDate(
@@ -245,6 +289,7 @@ export function calculateOwnerBookingPreview(
     | 'splitEffort'
     | 'startDate'
     | 'durationDays'
+    | 'effortHours'
     | 'hoursPerWeek'
     | 'status'
   >,
@@ -271,6 +316,7 @@ export function calculateOwnerBookingPreview(
       priority: 'normal',
       startDate: draftTask.startDate,
       durationDays: draftTask.durationDays,
+      effortHours: draftTask.effortHours,
       hoursPerWeek: draftTask.hoursPerWeek,
       checklist: [],
       comments: [],

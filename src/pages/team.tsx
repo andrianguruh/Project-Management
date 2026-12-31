@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pencil, UserPlus, X } from 'lucide-react';
 import {
+  formatEffortDuration,
   getPerson5WorkdayHours,
   getPersonDayLoad,
   getProjectColorVars,
@@ -88,7 +89,7 @@ export function TeamPage() {
         <div>
           <h1 className="text-[30px] font-extrabold tracking-tight leading-tight">Team</h1>
           <p className="text-[13.5px] font-medium mt-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-            {people.length} people · {teamWeek.totalBooked} of {teamWeek.weeklyCapacity} h booked over the next 5 workdays
+            {people.length} people · {teamWeek.totalBooked} of {teamWeek.weeklyCapacity} Hr booked over the next 5 workdays
             {teamWeek.overbookedPeople.length > 0 && (
               <>
                 {' · '}
@@ -204,7 +205,7 @@ export function TeamPage() {
                       {person.firstName}
                     </div>
                     <div className="text-[11.5px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                      {person.hoursPerDay} h day
+                      {person.hoursPerDay} Hr / day
                     </div>
                   </div>
                 </div>
@@ -263,7 +264,7 @@ export function TeamPage() {
                   Total hours
                 </div>
                 <div className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                  of {Math.round(teamWeek.dailyCapacity)} h / day
+                  of {Math.round(teamWeek.dailyCapacity)} Hr / day
                 </div>
               </div>
 
@@ -274,9 +275,6 @@ export function TeamPage() {
                     .toFixed(1)
                 );
                 const isOver = dayTotal > teamWeek.dailyCapacity + 0.01;
-                const displayTotal = Number.isInteger(dayTotal)
-                  ? String(dayTotal)
-                  : dayTotal.toFixed(1);
 
                 return (
                   <div
@@ -294,7 +292,7 @@ export function TeamPage() {
                     }}
                     className="h-10 rounded-[11px] flex items-center justify-center text-[13px] font-extrabold tabular-nums"
                   >
-                    {displayTotal} h
+                    {dayTotal > 0 ? formatEffortDuration(dayTotal) : '0 Hr'}
                   </div>
                 );
               })}
@@ -327,11 +325,11 @@ export function TeamPage() {
                         : 'var(--text-secondary)',
                     }}
                   >
-                    {activeInspection.load.bookedHours} of{' '}
-                    {activeInspection.load.capacityHours} h ·{' '}
+                    {formatEffortDuration(activeInspection.load.bookedHours)} of{' '}
+                    {activeInspection.load.capacityHours} Hr ·{' '}
                     {activeInspection.load.isOverbooked
-                      ? `${activeInspection.load.overHours} h over`
-                      : `${activeInspection.load.freeHours} h free`}
+                      ? `${formatEffortDuration(activeInspection.load.overHours)} over`
+                      : `${formatEffortDuration(activeInspection.load.freeHours)} free`}
                   </div>
                 </div>
               </div>
@@ -386,7 +384,7 @@ export function TeamPage() {
 
                       <div className="flex items-center gap-3 shrink-0">
                         <span className="text-[13.5px] font-extrabold tabular-nums">
-                          {hours} h
+                          {formatEffortDuration(hours)}
                         </span>
                         <span
                           className="w-20 h-1.5 rounded-full overflow-hidden hidden sm:inline-block"
@@ -456,7 +454,7 @@ export function TeamPage() {
                       {weekStat.booked}
                     </span>
                     <span className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                      /{weekStat.capacity} h
+                      /{weekStat.capacity} Hr
                     </span>
                   </div>
                   <button

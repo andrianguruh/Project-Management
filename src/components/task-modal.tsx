@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Copy,
   Equal,
   Minus,
   Plus,
@@ -14,7 +15,12 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { calculateOwnerBookingPreview, getProjectStats } from '../lib/capacity';
+import {
+  calculateOwnerBookingPreview,
+  formatEffortDuration,
+  getProjectStats,
+  getTaskEffortHours,
+} from '../lib/capacity';
 import { formatDateRange, formatFullDateWithYear, getEndDate } from '../lib/dates';
 import { useStore } from '../lib/store';
 import { TASK_STATUS_LIST } from '../lib/status';
@@ -32,6 +38,7 @@ export function TaskModal() {
     taskModalState,
     closeTaskModal,
     saveTask,
+    duplicateTask,
     deleteTask,
   } = useStore();
 
@@ -81,9 +88,9 @@ export function TaskModal() {
       setSplitEffort(editing.splitEffort ?? true);
       setStartDate(editing.startDate);
       setDurationDays(editing.durationDays);
-      const dailyTotalMinutes = Math.round((editing.hoursPerWeek / 5) * 60);
-      setEffortHours(Math.floor(dailyTotalMinutes / 60));
-      setEffortMinutes(dailyTotalMinutes % 60);
+      const totalMinutes = Math.round(getTaskEffortHours(editing) * 60);
+      setEffortHours(Math.floor(totalMinutes / 60));
+      setEffortMinutes(totalMinutes % 60);
       setStatus(editing.status);
       setPriority(editing.priority);
     } else {
@@ -135,21 +142,18 @@ export function TaskModal() {
     );
   };
 
-  const dailyEffortHours = Number(
+  const taskEffortHours = Number(
     (effortHours + Math.max(0, Math.min(59, effortMinutes)) / 60).toFixed(4)
   );
-  const hoursPerWeek = Number((dailyEffortHours * 5).toFixed(2));
-  const effortLabel =
-    effortMinutes > 0
-      ? `${effortHours}j ${effortMinutes}m`
-      : `${effortHours}j`;
+  const effortLabel = formatEffortDuration(taskEffortHours);
 
   const allAssignedPeople = selectedMembers;
   const totalParticipantCount = Math.max(1, allAssignedPeople.length);
-  const perPersonWeeklyHours =
+  const perPersonEffortLabel = formatEffortDuration(
     splitEffort && totalParticipantCount > 1
-      ? Number((hoursPerWeek / totalParticipantCount).toFixed(1))
-      : hoursPerWeek;
+      ? taskEffortHours / totalParticipantCount
+      : taskEffortHours
+  );
 
   // Compute live capacity preview across Owner + all selected Members
   const participantPreviews = allAssignedPeople.map((person) => ({
@@ -163,7 +167,8 @@ export function TaskModal() {
         splitEffort,
         startDate,
         durationDays,
-        hoursPerWeek,
+        effortHours: taskEffortHours,
+        hoursPerWeek: Number((taskEffortHours * 5).toFixed(2)),
         status,
       },
       tasks,
@@ -197,7 +202,7 @@ export function TaskModal() {
             splitEffort,
             startDate,
             durationDays,
-            hoursPerWeek,
+            effortHours: taskEffortHours,
             status,
             priority,
           });
@@ -634,12 +639,12 @@ export function TaskModal() {
             </div>
           </div>
 
-          {/* Hours & Minutes per day Input */}
+          {/* Hours & Minutes per task Input */}
           <div>
             <span className="block text-[12.5px] font-bold mb-1.5">
-              Effort / day{' '}
+              Effort{' '}
               <span className="font-normal text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                (Jam : Menit)
+                (Hr : Min)
               </span>
             </span>
             <div
@@ -652,18 +657,18 @@ export function TaskModal() {
               <input
                 type="number"
                 min={0}
-                max={24}
+                max={240}
                 step={1}
-                aria-label="Effort hours per day"
+                aria-label="Effort hours"
                 value={effortHours}
                 onChange={(e) => {
-                  const val = Math.max(0, Math.min(24, Number(e.target.value) || 0));
+                  const val = Math.max(0, Math.min(240, Number(e.target.value) || 0));
                   setEffortHours(val);
                 }}
-                className="w-11 h-8 text-center rounded-lg text-[14px] font-extrabold tabular-nums bg-transparent outline-none focus:bg-[var(--bg-surface-subtle)]"
+                className="w-10 h-8 text-center rounded-lg text-[14px] font-extrabold tabular-nums bg-transparent outline-none focus:bg-[var(--bg-surface-subtle)]"
               />
-              <span className="text-[12px] font-bold" style={{ color: 'var(--text-muted)' }}>
-                j
+              <span className="text-[11.5px] font-bold" style={{ color: 'var(--text-muted)' }}>
+                Hr
               </span>
               <span className="text-[13px] font-extrabold mx-0.5" style={{ color: 'var(--text-muted)' }}>
                 :
@@ -673,20 +678,20 @@ export function TaskModal() {
                 min={0}
                 max={59}
                 step={1}
-                aria-label="Effort minutes per day"
+                aria-label="Effort minutes"
                 value={effortMinutes}
                 onChange={(e) => {
                   const val = Math.max(0, Math.min(59, Number(e.target.value) || 0));
                   setEffortMinutes(val);
                 }}
-                className="w-11 h-8 text-center rounded-lg text-[14px] font-extrabold tabular-nums bg-transparent outline-none focus:bg-[var(--bg-surface-subtle)]"
+                className="w-10 h-8 text-center rounded-lg text-[14px] font-extrabold tabular-nums bg-transparent outline-none focus:bg-[var(--bg-surface-subtle)]"
               />
-              <span className="text-[12px] font-bold" style={{ color: 'var(--text-muted)' }}>
-                m
+              <span className="text-[11.5px] font-bold" style={{ color: 'var(--text-muted)' }}>
+                Min
               </span>
             </div>
             <div className="text-[11px] mt-1 font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-              {effortLabel}/hari ({hoursPerWeek} h/wk)
+              Total effort: {effortLabel}
             </div>
           </div>
         </div>
@@ -703,7 +708,7 @@ export function TaskModal() {
             <span className="font-semibold tabular-nums" style={{ color: 'var(--text-secondary)' }}>
               {totalParticipantCount} people assigned ·{' '}
               <strong style={{ color: 'var(--text-primary)' }}>
-                {perPersonWeeklyHours} h/wk per person
+                {perPersonEffortLabel} per person
               </strong>
             </span>
             <div className="inline-flex items-center gap-1">
@@ -720,7 +725,7 @@ export function TaskModal() {
                 }
                 className="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer"
               >
-                Split {hoursPerWeek}h
+                Split {effortLabel}
               </button>
               <button
                 type="button"
@@ -735,7 +740,7 @@ export function TaskModal() {
                 }
                 className="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer"
               >
-                {hoursPerWeek}h each
+                {effortLabel} each
               </button>
             </div>
           </div>
@@ -875,18 +880,33 @@ export function TaskModal() {
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           {editing ? (
-            <button
-              type="button"
-              onClick={() => deleteTask(editing.id)}
-              style={{
-                backgroundColor: 'var(--danger-bg)',
-                color: 'var(--danger-text)',
-              }}
-              className="h-10 px-4 rounded-full inline-flex items-center gap-1.5 text-[13px] font-bold hover:opacity-90 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => deleteTask(editing.id)}
+                style={{
+                  backgroundColor: 'var(--danger-bg)',
+                  color: 'var(--danger-text)',
+                }}
+                className="h-10 px-4 rounded-full inline-flex items-center gap-1.5 text-[13px] font-bold hover:opacity-90 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => duplicateTask(editing.id)}
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+                className="h-10 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[13px] font-bold hover:border-[var(--border-strong)] cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Duplicate</span>
+              </button>
+            </div>
           ) : (
             <span />
           )}

@@ -343,7 +343,17 @@ function RailContent({
                       <span className="mt-1.5 shrink-0">
                         <ProjectDot color={proj.color} size={8} />
                       </span>
-                      <span className="leading-snug break-words">{proj.name}</span>
+                      <span className="min-w-0">
+                        <span className="block leading-snug font-extrabold break-words">
+                          {proj.name}
+                        </span>
+                        <span
+                          className="block text-[11.5px] font-medium truncate mt-0.5"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {proj.client}
+                        </span>
+                      </span>
                     </span>
                     {stats.lateCount > 0 && (
                       <span
