@@ -41,10 +41,13 @@ export interface Person {
   name: string;
   firstName: string;
   initials: string;
+  username?: string;
   email: string;
+  password?: string;
   role: string;
   avatarBg: string;
   avatarText: string;
+  avatarUrl?: string; // Data URL for uploaded profile photo
   hoursPerDay: number;
 }
 

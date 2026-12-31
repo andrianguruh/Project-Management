@@ -94,14 +94,14 @@
   --prio-low-text: #5C5E66;
 
   /* Team Capacity Heatmap 5-step scale */
-  --heat-0-bg: #F0EEE6;
-  --heat-1-bg: #E2E0D8;
-  --heat-1-text: #27282D;
-  --heat-2-bg: #C7C6BE;
-  --heat-2-text: #18191D;
-  --heat-3-bg: #3E4046;
-  --heat-3-text: #FFFFFF;
-  --heat-4-bg: #EA5656;
+  --heat-0-bg: rgb(251, 232, 166);
+  --heat-1-bg: rgb(250, 214, 184);
+  --heat-1-text: #7C2D12;
+  --heat-2-bg: rgb(212, 228, 255);
+  --heat-2-text: #19428A;
+  --heat-3-bg: rgb(203, 239, 217);
+  --heat-3-text: #115E3B;
+  --heat-4-bg: rgb(179, 27, 27);
   --heat-4-text: #FFFFFF;
 
   /* Timeline grid */
@@ -199,15 +199,15 @@
   --prio-low-text: #A0A2AC;
 
   /* Team Capacity Heatmap 5-step scale */
-  --heat-0-bg: rgba(255, 255, 255, 0.025);
-  --heat-1-bg: #292E39;
-  --heat-1-text: #E5E7EB;
-  --heat-2-bg: #374050;
-  --heat-2-text: #F3F4F6;
-  --heat-3-bg: #7FB3FF;
-  --heat-3-text: #0F172A;
-  --heat-4-bg: #F26B6B;
-  --heat-4-text: #1A0B0B;
+  --heat-0-bg: rgb(251, 232, 166);
+  --heat-1-bg: rgb(250, 214, 184);
+  --heat-1-text: #7C2D12;
+  --heat-2-bg: rgb(212, 228, 255);
+  --heat-2-text: #19428A;
+  --heat-3-bg: rgb(203, 239, 217);
+  --heat-3-text: #115E3B;
+  --heat-4-bg: rgb(179, 27, 27);
+  --heat-4-text: #FFFFFF;
 
   /* Timeline grid */
   --timeline-weekend: rgba(255, 255, 255, 0.022);

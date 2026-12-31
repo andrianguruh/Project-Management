@@ -16,6 +16,7 @@ import {
   getDayNumber,
   getNextWorkdays,
 } from '../lib/dates';
+import { canManageOtherProfiles } from '../lib/permissions';
 import { useStore } from '../lib/store';
 import { Avatar, ProjectDot } from '../components/shared';
 
@@ -25,9 +26,13 @@ export function TeamPage() {
     people,
     projects,
     tasks,
+    currentUser,
     openTaskPanel,
+    openProfileModal,
     setTeamModalOpen,
   } = useStore();
+
+  const isAdmin = canManageOtherProfiles(currentUser);
 
   const workdays10 = useMemo(() => getNextWorkdays(today, 10), [today]);
   const teamWeek = useMemo(
@@ -101,19 +106,21 @@ export function TeamPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setTeamModalOpen(true)}
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            border: '1px solid var(--border-subtle)',
-            color: 'var(--text-primary)',
-          }}
-          className="h-10 px-4 rounded-full inline-flex items-center gap-2 text-[13px] font-bold hover:border-[var(--border-strong)] self-start sm:self-auto cursor-pointer"
-        >
-          <UserPlus className="w-4 h-4" />
-          <span>Manage members</span>
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setTeamModalOpen(true)}
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+            className="h-10 px-4 rounded-full inline-flex items-center gap-2 text-[13px] font-bold hover:border-[var(--border-strong)] self-start sm:self-auto cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>Manage members</span>
+          </button>
+        )}
       </div>
 
       {/* Main 10-Workday Load Heatmap Card */}
@@ -457,20 +464,22 @@ export function TeamPage() {
                       /{weekStat.capacity} Hr
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setTeamModalOpen(true, person.id)}
-                    aria-label={`Edit ${person.name}`}
-                    title={`Edit ${person.name}`}
-                    style={{
-                      backgroundColor: 'var(--bg-surface-subtle)',
-                      border: '1px solid var(--border-subtle)',
-                      color: 'var(--text-secondary)',
-                    }}
-                    className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
+                  {(isAdmin || person.id === currentUser.id) && (
+                    <button
+                      type="button"
+                      onClick={() => openProfileModal(person.id)}
+                      aria-label={`Edit ${person.name}`}
+                      title={`Edit ${person.name}`}
+                      style={{
+                        backgroundColor: 'var(--bg-surface-subtle)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-secondary)',
+                      }}
+                      className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
 

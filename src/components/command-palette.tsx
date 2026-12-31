@@ -10,6 +10,7 @@ import {
   Sun,
   Users,
 } from 'lucide-react';
+import { canAccessMenu } from '../lib/permissions';
 import { useStore } from '../lib/store';
 import { Avatar, ModalDialog, ProjectDot } from './shared';
 
@@ -29,6 +30,8 @@ export function CommandPalette() {
     projects,
     tasks,
     people,
+    currentUser,
+    rolePermissions,
     resolvedTheme,
     toggleTheme,
     navigate,
@@ -75,41 +78,21 @@ export function CommandPalette() {
         renderLead: () =>
           resolvedTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />,
       },
-      {
-        id: 'nav-timeline',
-        group: 'Pages',
-        label: 'Go to Timeline',
-        onSelect: () => navigate('timeline'),
-        renderLead: () => <CalendarRange className="w-4 h-4" />,
-      },
-      {
-        id: 'nav-projects',
-        group: 'Pages',
-        label: 'Go to Projects',
-        onSelect: () => navigate('projects'),
-        renderLead: () => <FolderKanban className="w-4 h-4" />,
-      },
-      {
-        id: 'nav-tasks',
-        group: 'Pages',
-        label: 'Go to Tasks',
-        onSelect: () => navigate('tasks'),
-        renderLead: () => <ListChecks className="w-4 h-4" />,
-      },
-      {
-        id: 'nav-team',
-        group: 'Pages',
-        label: 'Go to Team workload',
-        onSelect: () => navigate('team'),
-        renderLead: () => <Users className="w-4 h-4" />,
-      },
-      {
-        id: 'nav-settings',
-        group: 'Pages',
-        label: 'Go to Settings',
-        onSelect: () => navigate('settings'),
-        renderLead: () => <Settings className="w-4 h-4" />,
-      },
+      ...(canAccessMenu(currentUser, 'timeline', rolePermissions)
+        ? [{ id: 'nav-timeline', group: 'Pages', label: 'Go to Timeline', onSelect: () => navigate('timeline'), renderLead: () => <CalendarRange className="w-4 h-4" /> }]
+        : []),
+      ...(canAccessMenu(currentUser, 'projects', rolePermissions)
+        ? [{ id: 'nav-projects', group: 'Pages', label: 'Go to Projects', onSelect: () => navigate('projects'), renderLead: () => <FolderKanban className="w-4 h-4" /> }]
+        : []),
+      ...(canAccessMenu(currentUser, 'tasks', rolePermissions)
+        ? [{ id: 'nav-tasks', group: 'Pages', label: 'Go to Tasks', onSelect: () => navigate('tasks'), renderLead: () => <ListChecks className="w-4 h-4" /> }]
+        : []),
+      ...(canAccessMenu(currentUser, 'team', rolePermissions)
+        ? [{ id: 'nav-team', group: 'Pages', label: 'Go to Team workload', onSelect: () => navigate('team'), renderLead: () => <Users className="w-4 h-4" /> }]
+        : []),
+      ...(canAccessMenu(currentUser, 'settings', rolePermissions)
+        ? [{ id: 'nav-settings', group: 'Pages', label: 'Go to Settings', onSelect: () => navigate('settings'), renderLead: () => <Settings className="w-4 h-4" /> }]
+        : []),
     ];
 
     for (const proj of projects) {

@@ -25,7 +25,7 @@ export function Avatar({
   size = 'md',
   className = '',
 }: {
-  person: Pick<Person, 'initials' | 'name' | 'avatarBg' | 'avatarText'>;
+  person: Pick<Person, 'initials' | 'name' | 'avatarBg' | 'avatarText' | 'avatarUrl'>;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
 }) {
@@ -39,6 +39,22 @@ export function Avatar({
           : size === 'lg'
             ? 'w-9 h-9 text-[12.5px]'
             : 'w-11 h-11 text-[14px]';
+
+  if (person.avatarUrl) {
+    return (
+      <span
+        title={person.name}
+        style={{ backgroundColor: person.avatarBg }}
+        className={`inline-flex items-center justify-center rounded-full overflow-hidden shrink-0 select-none ${dims} ${className}`}
+      >
+        <img
+          src={person.avatarUrl}
+          alt={person.name}
+          className="w-full h-full object-cover"
+        />
+      </span>
+    );
+  }
 
   return (
     <span

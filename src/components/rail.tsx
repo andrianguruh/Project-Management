@@ -11,11 +11,13 @@ import {
   PanelLeftOpen,
   Plus,
   Settings,
+  UserCog,
   Users,
   X,
 } from 'lucide-react';
 import { getNextToShipProject, getProjectStats } from '../lib/capacity';
 import { formatShortDate } from '../lib/dates';
+import { canAccessMenu, type SidebarMenuId } from '../lib/permissions';
 import { useStore } from '../lib/store';
 import type { PageName } from '../lib/types';
 import { Avatar, BrandLogo, ProjectDot } from './shared';
@@ -55,9 +57,11 @@ function RailContent({
     projects,
     tasks,
     currentUser,
+    rolePermissions,
     route,
     navigate,
     openNewProjectModal,
+    openProfileModal,
     switchCurrentUser,
     signOut,
   } = useStore();
@@ -171,11 +175,17 @@ function RailContent({
 
       {/* Main Navigation */}
       <nav aria-label="Main navigation" className="space-y-1 w-full">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter((item) =>
+          canAccessMenu(currentUser, item.id as SidebarMenuId, rolePermissions)
+        ).map((item) => {
           const Icon = item.icon;
           const isActive =
             route.page === item.id ||
             (item.id === 'projects' && (route.page === 'project' || route.page === 'docs'));
+          const showDocsSubmenu =
+            item.id === 'projects' &&
+            !collapsed &&
+            canAccessMenu(currentUser, 'docs', rolePermissions);
           return (
             <React.Fragment key={item.id}>
               <button
@@ -212,7 +222,7 @@ function RailContent({
               </button>
 
               {/* Docs submenu nested under Projects */}
-              {item.id === 'projects' && !collapsed && (
+              {showDocsSubmenu && (
                 <button
                   type="button"
                   onClick={() => {
@@ -458,6 +468,18 @@ function RailContent({
               boxShadow: 'var(--shadow-overlay)',
             }}
           >
+            <button
+              type="button"
+              onClick={() => {
+                setUserMenuOpen(false);
+                openProfileModal(currentUser.id);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-[13px] font-bold transition-colors hover:bg-[var(--bg-surface-subtle)] cursor-pointer"
+            >
+              <UserCog className="w-3.5 h-3.5" />
+              <span>Edit my profile</span>
+            </button>
+            <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
             <div
               className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider"
               style={{ color: 'var(--text-muted)' }}

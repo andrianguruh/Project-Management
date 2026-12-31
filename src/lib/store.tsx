@@ -1,6 +1,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { deleteDocBlob } from './docs-db';
 import { formatDateRange, getEndDate, getTodayISO } from './dates';
+import {
+  canAccessMenu,
+  canAccessPage,
+  canManageOtherProfiles,
+  getDefaultPermissionsForRole,
+  getFirstAllowedPage,
+  isAdminRole,
+  type RolePermissionsMap,
+  type SidebarMenuId,
+} from './permissions';
 import { CURRENT_SEED_VERSION, createSeedData } from './seed';
 import { TASK_STATUS_META } from './status';
 import type {
@@ -32,6 +42,7 @@ interface PersistedData {
   projects: Project[];
   tasks: Task[];
   documents?: ProjectDocument[];
+  rolePermissions?: RolePermissionsMap;
   notifications: NotificationItem[];
   currentUserId: string;
   isSignedIn: boolean;
@@ -201,6 +212,7 @@ interface StoreContextValue {
   projects: Project[];
   tasks: Task[];
   documents: ProjectDocument[];
+  rolePermissions: RolePermissionsMap;
   notifications: NotificationItem[];
   currentUser: Person;
   isSignedIn: boolean;
@@ -243,6 +255,10 @@ interface StoreContextValue {
   teamModalEditPersonId: string | null;
   setTeamModalOpen: (open: boolean, editPersonId?: string | null) => void;
 
+  profileModalPersonId: string | null;
+  openProfileModal: (personId?: string) => void;
+  closeProfileModal: () => void;
+
   isCommandOpen: boolean;
   setCommandOpen: (open: boolean) => void;
 
@@ -255,10 +271,12 @@ interface StoreContextValue {
   undoLastAction: () => void;
 
   // Domain Actions
-  signIn: (email?: string) => void;
+  signIn: (identifier?: string, password?: string) => { ok: boolean; error?: string };
   signOut: () => void;
   switchCurrentUser: (personId: string) => void;
   updateWorkspace: (patch: Partial<Workspace>) => void;
+  toggleRoleMenuPermission: (role: string, menuId: SidebarMenuId) => void;
+  resetRolePermissions: () => void;
 
   rescheduleTask: (taskId: string, startDate: string, durationDays: number) => void;
   setTaskStatus: (taskId: string, status: TaskStatus) => void;
@@ -389,6 +407,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setIsTeamModalOpen(open);
     setTeamModalEditPersonId(open ? editPersonId ?? null : null);
   }, []);
+
+  const [profileModalPersonId, setProfileModalPersonId] = useState<string | null>(null);
   const [isCommandOpen, setCommandOpen] = useState(false);
   const [isMobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState<UndoToast | null>(null);
@@ -468,18 +488,84 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return data.people.find((p) => p.id === data.currentUserId) ?? data.people[0];
   }, [data.people, data.currentUserId]);
 
-  const signIn = useCallback((email?: string) => {
-    setData((prev) => {
-      const matched = email
-        ? prev.people.find((p) => p.email.toLowerCase() === email.trim().toLowerCase())
+  const rolePermissions = data.rolePermissions ?? {};
+
+  // Auto-redirect if user switches to a role that cannot access the current page
+  useEffect(() => {
+    if (!currentUser) return;
+    if (!canAccessPage(currentUser, route.page, rolePermissions)) {
+      setRoute({ page: getFirstAllowedPage(currentUser, rolePermissions) });
+    }
+  }, [currentUser, route.page, rolePermissions]);
+
+  const openProfileModal = useCallback(
+    (personId?: string) => {
+      const targetId = personId ?? currentUser.id;
+      if (targetId !== currentUser.id && !canManageOtherProfiles(currentUser)) {
+        return;
+      }
+      setProfileModalPersonId(targetId);
+    },
+    [currentUser]
+  );
+
+  const closeProfileModal = useCallback(() => setProfileModalPersonId(null), []);
+
+  const toggleRoleMenuPermission = useCallback(
+    (role: string, menuId: SidebarMenuId) => {
+      if (!canManageOtherProfiles(currentUser)) return;
+      if (menuId === 'settings' && !isAdminRole(role)) return;
+      const roleKey = role.trim();
+      setData((prev) => {
+        const currentMap = prev.rolePermissions ?? {};
+        const base = currentMap[roleKey] ?? getDefaultPermissionsForRole(roleKey);
+        const nextVal = !canAccessMenu({ role: roleKey }, menuId, currentMap);
+        return {
+          ...prev,
+          rolePermissions: {
+            ...currentMap,
+            [roleKey]: {
+              ...base,
+              [menuId]: nextVal,
+            },
+          },
+        };
+      });
+    },
+    [currentUser]
+  );
+
+  const resetRolePermissions = useCallback(() => {
+    if (!canManageOtherProfiles(currentUser)) return;
+    setData((prev) => ({ ...prev, rolePermissions: {} }));
+    pushToast('Role permissions reset to defaults');
+  }, [currentUser, pushToast]);
+
+  const signIn = useCallback(
+    (identifier?: string, password?: string): { ok: boolean; error?: string } => {
+      const q = (identifier ?? '').trim().toLowerCase();
+      const matched = q
+        ? data.people.find(
+            (p) =>
+              p.email.toLowerCase() === q ||
+              (p.username && p.username.toLowerCase() === q) ||
+              p.firstName.toLowerCase() === q
+          )
         : undefined;
-      return {
+
+      if (matched && matched.password && password && password !== matched.password && password !== '••••••••••••••') {
+        return { ok: false, error: 'Password tidak sesuai untuk akun tersebut.' };
+      }
+
+      setData((prev) => ({
         ...prev,
         isSignedIn: true,
         currentUserId: matched ? matched.id : prev.currentUserId,
-      };
-    });
-  }, []);
+      }));
+      return { ok: true };
+    },
+    [data.people]
+  );
 
   const signOut = useCallback(() => {
     setSelectedTaskId(null);
@@ -974,6 +1060,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const trimmedName = personInput.name.trim();
       const firstName = trimmedName.split(/\s+/)[0] || trimmedName;
       const initials = computeInitials(trimmedName);
+      const normalizedUsername =
+        personInput.username?.trim().toLowerCase().replace(/\s+/g, '.') ||
+        firstName.toLowerCase();
 
       setData((prev) => {
         const snap = makeSnapshot(prev);
@@ -989,6 +1078,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     name: trimmedName,
                     firstName,
                     initials,
+                    username: normalizedUsername,
                   }
                 : p
             ),
@@ -999,10 +1089,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           name: trimmedName,
           firstName,
           initials,
+          username: normalizedUsername,
           email: personInput.email.trim(),
+          password: personInput.password,
           role: personInput.role.trim(),
           avatarBg: personInput.avatarBg,
           avatarText: personInput.avatarText,
+          avatarUrl: personInput.avatarUrl,
           hoursPerDay: personInput.hoursPerDay,
         };
         pushToast(`${created.name} joined the team`, snap);
@@ -1163,6 +1256,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     projects: data.projects,
     tasks: data.tasks,
     documents: data.documents ?? [],
+    rolePermissions,
     notifications: data.notifications,
     currentUser,
     isSignedIn: data.isSignedIn,
@@ -1207,6 +1301,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     teamModalEditPersonId,
     setTeamModalOpen,
 
+    profileModalPersonId,
+    openProfileModal,
+    closeProfileModal,
+
     isCommandOpen,
     setCommandOpen,
 
@@ -1221,6 +1319,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     signOut,
     switchCurrentUser,
     updateWorkspace,
+    toggleRoleMenuPermission,
+    resetRolePermissions,
 
     rescheduleTask,
     setTaskStatus,

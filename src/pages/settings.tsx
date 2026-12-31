@@ -1,12 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
+  Lock,
   Monitor,
   Moon,
+  Pencil,
   RotateCcw,
+  Shield,
   Sun,
   Upload,
+  UserPlus,
 } from 'lucide-react';
+import {
+  SIDEBAR_MENUS,
+  canAccessMenu,
+  isAdminRole,
+} from '../lib/permissions';
 import { useStore } from '../lib/store';
 import type { ThemePreference } from '../lib/types';
 import { Avatar } from '../components/shared';
@@ -16,15 +25,28 @@ export function SettingsPage() {
     workspace,
     people,
     currentUser,
+    rolePermissions,
     themePreference,
     resolvedTheme,
     setThemePreference,
     switchCurrentUser,
     updateWorkspace,
+    toggleRoleMenuPermission,
+    resetRolePermissions,
+    openProfileModal,
+    setTeamModalOpen,
     exportWorkspaceJson,
     importWorkspaceJson,
     resetDemoData,
   } = useStore();
+
+  const distinctRoles = useMemo(() => {
+    const set = new Set<string>(['Head', 'Lead', 'Project Manager']);
+    for (const p of people) {
+      if (p.role.trim()) set.add(p.role.trim());
+    }
+    return Array.from(set);
+  }, [people]);
 
   const [studioName, setStudioName] = useState(workspace.name);
   const [defaultHours, setDefaultHours] = useState(workspace.defaultHoursPerDay);
@@ -351,6 +373,188 @@ export function SettingsPage() {
           </div>
         </section>
       </div>
+
+      {/* User Profiles CRUD */}
+      <section
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          border: '1px solid var(--border-subtle)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+        className="p-5 sm:p-6 rounded-[24px] space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[17px] font-extrabold tracking-tight">
+              User Accounts & Profiles
+            </h2>
+            <p className="text-[12.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              Kelola foto profil, username, email, password, dan role setiap anggota tim.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTeamModalOpen(true)}
+            style={{
+              backgroundColor: 'var(--bg-pill-active)',
+              color: 'var(--text-pill-active)',
+            }}
+            className="h-9 px-4 rounded-full inline-flex items-center gap-1.5 text-[12.5px] font-bold self-start sm:self-auto cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Add user</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          {people.map((person) => (
+            <div
+              key={person.id}
+              style={{
+                backgroundColor: 'var(--bg-surface-subtle)',
+                border: '1px solid var(--border-subtle)',
+              }}
+              className="p-3 rounded-2xl flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <Avatar person={person} size="lg" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[13.5px] font-extrabold truncate">{person.name}</span>
+                    <span
+                      className="text-[11px] font-semibold truncate"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      @{person.username ?? person.firstName.toLowerCase()}
+                    </span>
+                  </div>
+                  <div className="text-[12px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                    {person.role} · {person.email}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openProfileModal(person.id)}
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+                className="h-8 px-3 rounded-full inline-flex items-center gap-1.5 text-[12px] font-bold hover:border-[var(--border-strong)] shrink-0 cursor-pointer"
+              >
+                <Pencil className="w-3 h-3" />
+                <span>Edit</span>
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Role Permissions Matrix (Sidebar Menus Only) */}
+      <section
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          border: '1px solid var(--border-subtle)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+        className="p-5 sm:p-6 rounded-[24px] space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Shield className="w-4 h-4" />
+              <h2 className="text-[17px] font-extrabold tracking-tight">
+                Role Permissions (Sidebar Menus)
+              </h2>
+            </div>
+            <p className="text-[12.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              Role Head, Lead, dan Project Manager memiliki akses penuh ke seluruh menu. Role lain tidak dapat mengakses Settings maupun mengubah profil user lain.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={resetRolePermissions}
+            style={{
+              backgroundColor: 'var(--bg-surface-subtle)',
+              border: '1px solid var(--border-subtle)',
+            }}
+            className="h-8 px-3.5 rounded-full text-[12px] font-bold hover:border-[var(--border-strong)] self-start sm:self-auto cursor-pointer"
+          >
+            Reset defaults
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] border-collapse text-left">
+            <thead>
+              <tr
+                className="border-b text-[12px] font-bold"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <th className="py-2.5 pr-3">Role</th>
+                {SIDEBAR_MENUS.map((m) => (
+                  <th key={m.id} className="py-2.5 px-2 text-center">
+                    {m.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+              {distinctRoles.map((roleName) => {
+                const admin = isAdminRole(roleName);
+                return (
+                  <tr key={roleName}>
+                    <td className="py-2.5 pr-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13px] font-extrabold">{roleName}</span>
+                        {admin && (
+                          <span
+                            className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                            style={{
+                              backgroundColor: 'var(--proj-blue-soft)',
+                              color: 'var(--proj-blue-text)',
+                            }}
+                          >
+                            Full access
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    {SIDEBAR_MENUS.map((m) => {
+                      const allowed = canAccessMenu({ role: roleName }, m.id, rolePermissions);
+                      const lockedSettings = m.id === 'settings' && !admin;
+                      return (
+                        <td key={m.id} className="py-2.5 px-2 text-center">
+                          {lockedSettings ? (
+                            <span
+                              title="Hanya Head, Lead, dan Project Manager yang dapat mengakses Settings"
+                              className="inline-flex items-center justify-center opacity-45"
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                            </span>
+                          ) : (
+                            <input
+                              type="checkbox"
+                              aria-label={`${roleName} access to ${m.label}`}
+                              checked={allowed}
+                              onChange={() => toggleRoleMenuPermission(roleName, m.id)}
+                              className="w-4 h-4 accent-[#4DC28D] cursor-pointer"
+                            />
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

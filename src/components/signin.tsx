@@ -25,6 +25,7 @@ export function SignInView() {
 
   const [email, setEmail] = useState(currentUser.email);
   const [password, setPassword] = useState('••••••••••••••');
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const openTasks = useMemo(
     () =>
@@ -84,20 +85,28 @@ export function SignInView() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                signIn(email);
+                const res = signIn(email, password);
+                if (!res.ok) {
+                  setAuthError(res.error ?? 'Sign in gagal.');
+                } else {
+                  setAuthError(null);
+                }
               }}
               className="space-y-4"
             >
               <div>
                 <label htmlFor="signin-email" className="block text-[12.5px] font-bold mb-1.5 text-[#D4D5DC]">
-                  Work email
+                  Work email or username
                 </label>
                 <input
                   id="signin-email"
-                  type="email"
+                  type="text"
                   required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setAuthError(null);
+                  }}
                   className="w-full h-11 px-3.5 rounded-xl bg-[#111217] border border-white/10 text-[14px] font-medium text-white outline-none focus:border-white/30"
                 />
               </div>
@@ -111,10 +120,19 @@ export function SignInView() {
                   type="password"
                   required
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setAuthError(null);
+                  }}
                   className="w-full h-11 px-3.5 rounded-xl bg-[#111217] border border-white/10 text-[14px] font-medium text-white outline-none focus:border-white/30"
                 />
               </div>
+
+              {authError && (
+                <div className="px-3 py-2 rounded-xl text-[12.5px] font-bold bg-red-500/15 text-red-300">
+                  {authError}
+                </div>
+              )}
 
               <button
                 type="submit"
