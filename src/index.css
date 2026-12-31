@@ -1,0 +1,377 @@
+@import "tailwindcss";
+@import "@fontsource-variable/chivo";
+
+@theme {
+  --font-sans: "Chivo Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #F5F3EC;
+  --bg-rail: #FAF8F2;
+  --bg-rail-hover: rgba(20, 20, 20, 0.045);
+  --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #F4F2EB;
+  --bg-surface-muted: #ECE9DF;
+  --bg-surface-elevated: #FFFFFF;
+  --bg-hero-card: #18191D;
+  --text-hero-card: #FAFAF9;
+  --text-hero-muted: rgba(250, 250, 249, 0.65);
+  --bg-hero-row: #25272D;
+  --bg-hero-row-hover: #2E3139;
+  --bg-pill-active: #151619;
+  --text-pill-active: #FFFFFF;
+  --text-primary: #151619;
+  --text-secondary: #5C5E66;
+  --text-muted: #888A93;
+  --border-subtle: rgba(20, 20, 20, 0.075);
+  --border-strong: rgba(20, 20, 20, 0.16);
+  --shadow-card: 0 1px 3px rgba(15, 16, 20, 0.03), 0 8px 24px rgba(15, 16, 20, 0.025);
+  --shadow-overlay: 0 20px 50px rgba(15, 16, 20, 0.18), 0 4px 14px rgba(15, 16, 20, 0.08);
+
+  /* Project Accent Tokens (10 colors) */
+  --proj-amber-solid: #F2B830;
+  --proj-amber-soft: #FCEBBF;
+  --proj-amber-text: #6B4A00;
+  --proj-amber-bar-text: #1B1506;
+
+  --proj-orange-solid: #F4833B;
+  --proj-orange-soft: #FFE3CE;
+  --proj-orange-text: #7C2D12;
+  --proj-orange-bar-text: #220E04;
+
+  --proj-red-solid: #EB5A5A;
+  --proj-red-soft: #FFDCDC;
+  --proj-red-text: #881B1B;
+  --proj-red-bar-text: #260707;
+
+  --proj-pink-solid: #F082A9;
+  --proj-pink-soft: #FADCE7;
+  --proj-pink-text: #831843;
+  --proj-pink-bar-text: #2D101B;
+
+  --proj-purple-solid: #A876F5;
+  --proj-purple-soft: #EDE3FF;
+  --proj-purple-text: #4C1D95;
+  --proj-purple-bar-text: #1B0938;
+
+  --proj-indigo-solid: #6E7BF6;
+  --proj-indigo-soft: #E0E4FF;
+  --proj-indigo-text: #28328C;
+  --proj-indigo-bar-text: #0D1238;
+
+  --proj-blue-solid: #539BF5;
+  --proj-blue-soft: #DCEAFE;
+  --proj-blue-text: #19428A;
+  --proj-blue-bar-text: #0F1D35;
+
+  --proj-cyan-solid: #2BB5D6;
+  --proj-cyan-soft: #D5F4FA;
+  --proj-cyan-text: #115569;
+  --proj-cyan-bar-text: #062129;
+
+  --proj-teal-solid: #2EB59D;
+  --proj-teal-soft: #D2F4EE;
+  --proj-teal-text: #11584C;
+  --proj-teal-bar-text: #06221D;
+
+  --proj-green-solid: #4DC28D;
+  --proj-green-soft: #D3F5E4;
+  --proj-green-text: #115E3B;
+  --proj-green-bar-text: #0D261B;
+
+  /* Status & Priority */
+  --danger-solid: #E24A4A;
+  --danger-bg: #FEE2E2;
+  --danger-text: #B91C1C;
+  --success-solid: #249A67;
+  --success-bg: #DCFCE7;
+  --success-text: #166534;
+  --prio-high-bg: #FDE68A;
+  --prio-high-text: #78350F;
+  --prio-low-bg: #EAE7DD;
+  --prio-low-text: #5C5E66;
+
+  /* Team Capacity Heatmap 5-step scale */
+  --heat-0-bg: #F0EEE6;
+  --heat-1-bg: #E2E0D8;
+  --heat-1-text: #27282D;
+  --heat-2-bg: #C7C6BE;
+  --heat-2-text: #18191D;
+  --heat-3-bg: #3E4046;
+  --heat-3-text: #FFFFFF;
+  --heat-4-bg: #EA5656;
+  --heat-4-text: #FFFFFF;
+
+  /* Timeline grid */
+  --timeline-weekend: rgba(20, 20, 20, 0.024);
+  --timeline-today-line: #151619;
+  --timeline-today-pill-bg: #151619;
+  --timeline-today-pill-text: #FFFFFF;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #0E0F13;
+  --bg-rail: #191815;
+  --bg-rail-hover: rgba(255, 255, 255, 0.055);
+  --bg-surface: #16171C;
+  --bg-surface-subtle: #1E2027;
+  --bg-surface-muted: #262932;
+  --bg-surface-elevated: #21232B;
+  --bg-hero-card: #F3C144;
+  --text-hero-card: #151410;
+  --text-hero-muted: rgba(21, 20, 16, 0.68);
+  --bg-hero-row: rgba(21, 20, 16, 0.09);
+  --bg-hero-row-hover: rgba(21, 20, 16, 0.14);
+  --bg-pill-active: #F4F4F2;
+  --text-pill-active: #121316;
+  --text-primary: #F3F3F1;
+  --text-secondary: #A0A2AC;
+  --text-muted: #6C6E79;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.24);
+  --shadow-overlay: 0 24px 60px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.35);
+
+  /* Project Accent Tokens (10 colors) */
+  --proj-amber-solid: #F3C144;
+  --proj-amber-soft: rgba(243, 193, 68, 0.16);
+  --proj-amber-text: #F6CB5C;
+  --proj-amber-bar-text: #16130A;
+
+  --proj-orange-solid: #F7904E;
+  --proj-orange-soft: rgba(247, 144, 78, 0.17);
+  --proj-orange-text: #FBAE7C;
+  --proj-orange-bar-text: #200D04;
+
+  --proj-red-solid: #F26D6D;
+  --proj-red-soft: rgba(242, 109, 109, 0.17);
+  --proj-red-text: #FA9898;
+  --proj-red-bar-text: #240808;
+
+  --proj-pink-solid: #F38EB2;
+  --proj-pink-soft: rgba(243, 142, 178, 0.17);
+  --proj-pink-text: #F7A8C4;
+  --proj-pink-bar-text: #280D17;
+
+  --proj-purple-solid: #B589FA;
+  --proj-purple-soft: rgba(181, 137, 250, 0.17);
+  --proj-purple-text: #CEB0FC;
+  --proj-purple-bar-text: #1A0A33;
+
+  --proj-indigo-solid: #818CF8;
+  --proj-indigo-soft: rgba(129, 140, 248, 0.18);
+  --proj-indigo-text: #A5B4FC;
+  --proj-indigo-bar-text: #0E1334;
+
+  --proj-blue-solid: #6CA6FF;
+  --proj-blue-soft: rgba(108, 166, 255, 0.17);
+  --proj-blue-text: #93BEFF;
+  --proj-blue-bar-text: #0C182C;
+
+  --proj-cyan-solid: #3AC5E6;
+  --proj-cyan-soft: rgba(58, 197, 230, 0.17);
+  --proj-cyan-text: #7BD9F0;
+  --proj-cyan-bar-text: #061E26;
+
+  --proj-teal-solid: #3CC7AF;
+  --proj-teal-soft: rgba(60, 199, 175, 0.17);
+  --proj-teal-text: #7AE0CE;
+  --proj-teal-bar-text: #06211C;
+
+  --proj-green-solid: #5BC995;
+  --proj-green-soft: rgba(91, 201, 149, 0.17);
+  --proj-green-text: #75D7A8;
+  --proj-green-bar-text: #0A2217;
+
+  /* Status & Priority */
+  --danger-solid: #F06464;
+  --danger-bg: rgba(240, 100, 100, 0.17);
+  --danger-text: #FF8787;
+  --success-solid: #36C686;
+  --success-bg: rgba(54, 198, 134, 0.17);
+  --success-text: #6EE7B0;
+  --prio-high-bg: rgba(243, 193, 68, 0.2);
+  --prio-high-text: #F6C956;
+  --prio-low-bg: rgba(255, 255, 255, 0.08);
+  --prio-low-text: #A0A2AC;
+
+  /* Team Capacity Heatmap 5-step scale */
+  --heat-0-bg: rgba(255, 255, 255, 0.025);
+  --heat-1-bg: #292E39;
+  --heat-1-text: #E5E7EB;
+  --heat-2-bg: #374050;
+  --heat-2-text: #F3F4F6;
+  --heat-3-bg: #7FB3FF;
+  --heat-3-text: #0F172A;
+  --heat-4-bg: #F26B6B;
+  --heat-4-text: #1A0B0B;
+
+  /* Timeline grid */
+  --timeline-weekend: rgba(255, 255, 255, 0.022);
+  --timeline-today-line: #F4F4F2;
+  --timeline-today-pill-bg: #F4F4F2;
+  --timeline-today-pill-text: #121316;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Native <dialog> modal top-layer & scroll containment */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(10, 11, 15, 0.48);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ambient Studio Backdrop */
+.app-backdrop {
+  min-height: 100dvh;
+  background-color: var(--bg-canvas);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+[data-theme="dark"] .app-backdrop {
+  background-image:
+    radial-gradient(680px circle at 22% 4%, rgba(243, 193, 68, 0.13), transparent 70%),
+    radial-gradient(760px circle at 93% 8%, rgba(88, 136, 235, 0.13), transparent 70%),
+    radial-gradient(620px circle at 58% 96%, rgba(74, 185, 132, 0.075), transparent 75%);
+  background-attachment: fixed;
+}
+
+[data-theme="light"] .app-backdrop {
+  background-image:
+    radial-gradient(680px circle at 24% 4%, rgba(248, 212, 118, 0.24), transparent 70%),
+    radial-gradient(780px circle at 94% 6%, rgba(147, 197, 253, 0.38), transparent 70%),
+    radial-gradient(640px circle at 56% 96%, rgba(167, 243, 208, 0.28), transparent 75%);
+  background-attachment: fixed;
+}
+
+.signin-backdrop {
+  min-height: 100dvh;
+  background-color: #0D0E12;
+  background-image:
+    radial-gradient(620px circle at 10% 10%, rgba(234, 179, 51, 0.22), transparent 68%),
+    radial-gradient(680px circle at 90% 18%, rgba(79, 128, 225, 0.20), transparent 70%),
+    radial-gradient(620px circle at 75% 92%, rgba(56, 165, 115, 0.16), transparent 72%);
+}
+
+/* Signature Hatched Diagonal Stripe Pattern for Completed Items */
+.pattern-hatched {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    currentColor 0px,
+    currentColor 2px,
+    transparent 2px,
+    transparent 6px
+  );
+}
+
+.pattern-hatched-bar {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(125, 145, 185, 0.34) 0px,
+    rgba(125, 145, 185, 0.34) 3px,
+    rgba(125, 145, 185, 0.10) 3px,
+    rgba(125, 145, 185, 0.10) 8px
+  );
+}
+
+/* Animations & Motion */
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes scaleFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes toastUp {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.animate-drawer {
+  animation: slideInRight 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal {
+  animation: scaleFadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-toast {
+  animation: toastUp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-drawer,
+  .animate-modal,
+  .animate-toast {
+    animation: none !important;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Clean Scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 130, 140, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 130, 140, 0.45);
+}

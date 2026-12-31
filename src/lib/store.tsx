@@ -1,0 +1,1225 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { deleteDocBlob } from './docs-db';
+import { formatDateRange, getEndDate, getTodayISO } from './dates';
+import { CURRENT_SEED_VERSION, createSeedData } from './seed';
+import { TASK_STATUS_META } from './status';
+import type {
+  DataSnapshot,
+  NotificationItem,
+  PageName,
+  Person,
+  Project,
+  ProjectDocument,
+  ResolvedTheme,
+  RouteState,
+  Task,
+  TaskFilterState,
+  TaskPriority,
+  TaskStatus,
+  ThemePreference,
+  UndoToast,
+  Workspace,
+} from './types';
+
+const STORAGE_KEY = 'pmd_workspace_state_v1';
+const LEGACY_STORAGE_KEY = 'loadstar_workspace_state_v1';
+const THEME_KEY = 'pmd_theme_v1';
+const LEGACY_THEME_KEY = 'loadstar_theme_v1';
+
+interface PersistedData {
+  workspace: Workspace;
+  people: Person[];
+  projects: Project[];
+  tasks: Task[];
+  documents?: ProjectDocument[];
+  notifications: NotificationItem[];
+  currentUserId: string;
+  isSignedIn: boolean;
+  seedAnchorDate: string;
+  seedVersion?: string;
+}
+
+function migrateBranding(parsed: PersistedData, today: string): PersistedData {
+  const updatedWorkspace: Workspace = {
+    ...parsed.workspace,
+    productName:
+      !parsed.workspace?.productName || parsed.workspace.productName === 'Loadstar'
+        ? 'Project Management Dashboard'
+        : parsed.workspace.productName,
+    name:
+      !parsed.workspace?.name || parsed.workspace.name === 'Fieldnote Studio'
+        ? 'Kode Kilat Digital'
+        : parsed.workspace.name,
+  };
+
+  const normalizedExistingPeople = parsed.people.map((person) => ({
+    ...person,
+    email: person.email.replace(/@fieldnote\.studio$/i, '@kodekilat.digital'),
+  }));
+
+  // Upgrade old sample projects/tasks to Kode Kilat Digital's real 4 projects & tasks
+  // while preserving every team member ID the user already added/edited in localStorage!
+  if (parsed.seedVersion !== CURRENT_SEED_VERSION) {
+    const freshSeed = createSeedData(today);
+    const mergedPeople = [...normalizedExistingPeople];
+
+    // Map canonical seed person id (e.g. 'andri', 'yusuf') -> user's existing person.id
+    const seedIdToActualId = new Map<string, string>();
+
+    for (const seedPerson of freshSeed.people) {
+      const match = mergedPeople.find(
+        (ep) =>
+          ep.firstName.trim().toLowerCase() === seedPerson.firstName.toLowerCase() ||
+          ep.name.trim().toLowerCase() === seedPerson.name.toLowerCase()
+      );
+      if (match) {
+        seedIdToActualId.set(seedPerson.id, match.id);
+      } else {
+        mergedPeople.push(seedPerson);
+        seedIdToActualId.set(seedPerson.id, seedPerson.id);
+      }
+    }
+
+    const resolvePersonId = (id: string) =>
+      seedIdToActualId.get(id) ?? mergedPeople[0]?.id ?? id;
+
+    const remappedProjects: Project[] = freshSeed.projects.map((proj) => ({
+      ...proj,
+      leadId: resolvePersonId(proj.leadId),
+      memberIds: Array.from(
+        new Set((proj.memberIds ?? [proj.leadId]).map(resolvePersonId))
+      ),
+    }));
+
+    const remappedTasks: Task[] = freshSeed.tasks.map((task) => ({
+      ...task,
+      ownerId: resolvePersonId(task.ownerId),
+      assigneeIds: task.assigneeIds
+        ? Array.from(new Set(task.assigneeIds.map(resolvePersonId)))
+        : [resolvePersonId(task.ownerId)],
+      comments: task.comments.map((cm) => ({
+        ...cm,
+        authorId: resolvePersonId(cm.authorId),
+      })),
+    }));
+
+    const validCurrentUser = mergedPeople.some((p) => p.id === parsed.currentUserId)
+      ? parsed.currentUserId
+      : mergedPeople[0]?.id ?? 'andri';
+
+    return {
+      ...parsed,
+      workspace: updatedWorkspace,
+      people: mergedPeople,
+      projects: remappedProjects,
+      tasks: remappedTasks,
+      notifications: freshSeed.notifications,
+      currentUserId: validCurrentUser,
+      seedVersion: CURRENT_SEED_VERSION,
+    };
+  }
+
+  return {
+    ...parsed,
+    workspace: updatedWorkspace,
+    people: normalizedExistingPeople,
+  };
+}
+
+function loadInitialData(): PersistedData {
+  const today = getTodayISO();
+  try {
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as PersistedData;
+      if (
+        parsed &&
+        Array.isArray(parsed.tasks) &&
+        Array.isArray(parsed.projects) &&
+        Array.isArray(parsed.people)
+      ) {
+        const migrated = migrateBranding(parsed, today);
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
+        return migrated;
+      }
+    }
+  } catch {
+    // fallback to fresh seed
+  }
+  const seed = createSeedData(today);
+  return {
+    ...seed,
+    currentUserId: seed.people[0]?.id ?? 'andri',
+    isSignedIn: true,
+    seedAnchorDate: today,
+    seedVersion: CURRENT_SEED_VERSION,
+  };
+}
+
+function resolveTheme(pref: ThemePreference): ResolvedTheme {
+  if (pref === 'light' || pref === 'dark') return pref;
+  if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: light)').matches) {
+    return 'light';
+  }
+  return 'dark';
+}
+
+export interface TaskInput {
+  id?: string;
+  title: string;
+  brief: string;
+  projectId: string;
+  ownerId: string;
+  assigneeIds?: string[];
+  splitEffort?: boolean;
+  startDate: string;
+  durationDays: number;
+  hoursPerWeek: number;
+  status: TaskStatus;
+  priority: TaskPriority;
+}
+
+export interface ProjectInput {
+  id?: string;
+  name: string;
+  client: string;
+  color: Project['color'];
+  leadId: string;
+  memberIds: string[];
+  startDate: string;
+  shipDate: string;
+  description?: string;
+}
+
+interface StoreContextValue {
+  today: string;
+  workspace: Workspace;
+  people: Person[];
+  projects: Project[];
+  tasks: Task[];
+  documents: ProjectDocument[];
+  notifications: NotificationItem[];
+  currentUser: Person;
+  isSignedIn: boolean;
+
+  // Theme
+  themePreference: ThemePreference;
+  resolvedTheme: ResolvedTheme;
+  setThemePreference: (pref: ThemePreference) => void;
+  toggleTheme: () => void;
+
+  // Navigation & UI overlays
+  route: RouteState;
+  navigate: (page: PageName, projectId?: string) => void;
+  timelineSpanWeeks: 2 | 6;
+  setTimelineSpanWeeks: (weeks: 2 | 6) => void;
+  timelineCustomRange: { from: string; to: string };
+  setTimelineCustomRange: React.Dispatch<React.SetStateAction<{ from: string; to: string }>>;
+  timelineOwnerFilter: string | 'all';
+  setTimelineOwnerFilter: (ownerId: string | 'all') => void;
+  taskFilters: TaskFilterState;
+  setTaskFilters: React.Dispatch<React.SetStateAction<TaskFilterState>>;
+  openTasksWithFilter: (patch: Partial<TaskFilterState>) => void;
+
+  // Selected / Modal controls
+  selectedTaskId: string | null;
+  openTaskPanel: (taskId: string) => void;
+  closeTaskPanel: () => void;
+
+  taskModalState: { open: boolean; task?: Task; defaultProjectId?: string; defaultStatus?: TaskStatus };
+  openNewTaskModal: (defaults?: { projectId?: string; status?: TaskStatus }) => void;
+  openEditTaskModal: (task: Task) => void;
+  closeTaskModal: () => void;
+
+  projectModalState: { open: boolean; project?: Project };
+  openNewProjectModal: () => void;
+  openEditProjectModal: (project: Project) => void;
+  closeProjectModal: () => void;
+
+  isTeamModalOpen: boolean;
+  teamModalEditPersonId: string | null;
+  setTeamModalOpen: (open: boolean, editPersonId?: string | null) => void;
+
+  isCommandOpen: boolean;
+  setCommandOpen: (open: boolean) => void;
+
+  isMobileNavOpen: boolean;
+  setMobileNavOpen: (open: boolean) => void;
+
+  // Undo Toast
+  toast: UndoToast | null;
+  dismissToast: () => void;
+  undoLastAction: () => void;
+
+  // Domain Actions
+  signIn: (email?: string) => void;
+  signOut: () => void;
+  switchCurrentUser: (personId: string) => void;
+  updateWorkspace: (patch: Partial<Workspace>) => void;
+
+  rescheduleTask: (taskId: string, startDate: string, durationDays: number) => void;
+  setTaskStatus: (taskId: string, status: TaskStatus) => void;
+  setTaskPriority: (taskId: string, priority: TaskPriority) => void;
+  toggleTaskAssignee: (taskId: string, personId: string) => void;
+  saveTask: (input: TaskInput) => void;
+  deleteTask: (taskId: string) => void;
+
+  toggleChecklistItem: (taskId: string, itemId: string) => void;
+  addChecklistItem: (taskId: string, text: string) => void;
+  removeChecklistItem: (taskId: string, itemId: string) => void;
+  addTaskComment: (taskId: string, body: string) => void;
+
+  saveProject: (input: ProjectInput) => void;
+  toggleProjectMember: (projectId: string, personId: string) => void;
+  deleteProject: (projectId: string) => void;
+
+  addProjectDocument: (doc: ProjectDocument) => void;
+  removeProjectDocument: (docId: string) => void;
+
+  savePerson: (person: Omit<Person, 'id' | 'initials' | 'firstName'> & { id?: string }) => void;
+  removePerson: (personId: string) => void;
+
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
+
+  resetDemoData: () => void;
+  importWorkspaceJson: (jsonText: string) => boolean;
+  exportWorkspaceJson: () => string;
+}
+
+const StoreContext = createContext<StoreContextValue | null>(null);
+
+function computeInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [today] = useState<string>(() => getTodayISO());
+  const [data, setData] = useState<PersistedData>(() => loadInitialData());
+
+  useEffect(() => {
+    if (data.seedVersion !== CURRENT_SEED_VERSION) {
+      setData((prev) => migrateBranding(prev, today));
+    }
+  }, [data.seedVersion, today]);
+
+  const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() => {
+    try {
+      const saved = (localStorage.getItem(THEME_KEY) ??
+        localStorage.getItem(LEGACY_THEME_KEY)) as ThemePreference | null;
+      if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+    } catch {
+      // ignore
+    }
+    return 'dark';
+  });
+
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
+    resolveTheme(themePreference)
+  );
+
+  useEffect(() => {
+    const apply = () => {
+      const next = resolveTheme(themePreference);
+      setResolvedTheme(next);
+      document.documentElement.setAttribute('data-theme', next);
+      document.documentElement.style.colorScheme = next;
+    };
+    apply();
+    try {
+      localStorage.setItem(THEME_KEY, themePreference);
+    } catch {
+      // ignore
+    }
+    if (themePreference === 'system') {
+      const mq = window.matchMedia('(prefers-color-scheme: light)');
+      mq.addEventListener('change', apply);
+      return () => mq.removeEventListener('change', apply);
+    }
+  }, [themePreference]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // ignore quota errors
+    }
+  }, [data]);
+
+  const [route, setRoute] = useState<RouteState>({ page: 'timeline' });
+  const [timelineSpanWeeks, setTimelineSpanWeeks] = useState<2 | 6>(6);
+  const [timelineCustomRange, setTimelineCustomRange] = useState<{ from: string; to: string }>({
+    from: '',
+    to: '',
+  });
+  const [timelineOwnerFilter, setTimelineOwnerFilter] = useState<string | 'all'>('all');
+  const [taskFilters, setTaskFilters] = useState<TaskFilterState>({
+    projectId: 'all',
+    ownerId: 'all',
+    lateOnly: false,
+    dateFrom: '',
+    dateTo: '',
+    groupBy: 'status',
+    viewMode: 'list',
+    sortDirection: 'asc',
+  });
+
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [taskModalState, setTaskModalState] = useState<{
+    open: boolean;
+    task?: Task;
+    defaultProjectId?: string;
+    defaultStatus?: TaskStatus;
+  }>({ open: false });
+
+  const [projectModalState, setProjectModalState] = useState<{
+    open: boolean;
+    project?: Project;
+  }>({ open: false });
+
+  const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
+  const [teamModalEditPersonId, setTeamModalEditPersonId] = useState<string | null>(null);
+  const setTeamModalOpen = useCallback((open: boolean, editPersonId?: string | null) => {
+    setIsTeamModalOpen(open);
+    setTeamModalEditPersonId(open ? editPersonId ?? null : null);
+  }, []);
+  const [isCommandOpen, setCommandOpen] = useState(false);
+  const [isMobileNavOpen, setMobileNavOpen] = useState(false);
+  const [toast, setToast] = useState<UndoToast | null>(null);
+
+  // Global keyboard shortcut Ctrl+K / Cmd+K
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (data.isSignedIn) {
+          setCommandOpen((prev) => !prev);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [data.isSignedIn]);
+
+  const pushToast = useCallback((message: string, snapshot?: DataSnapshot) => {
+    setToast({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      message,
+      snapshot,
+    });
+  }, []);
+
+  const dismissToast = useCallback(() => setToast(null), []);
+
+  const undoLastAction = useCallback(() => {
+    setToast((current) => {
+      if (current?.snapshot) {
+        const snap = current.snapshot;
+        setData((prev) => ({
+          ...prev,
+          tasks: snap.tasks,
+          projects: snap.projects,
+          people: snap.people,
+        }));
+      }
+      return null;
+    });
+  }, []);
+
+  const makeSnapshot = useCallback(
+    (d: PersistedData): DataSnapshot => ({
+      tasks: d.tasks,
+      projects: d.projects,
+      people: d.people,
+    }),
+    []
+  );
+
+  const navigate = useCallback((page: PageName, projectId?: string) => {
+    setRoute({ page, projectId });
+    setMobileNavOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const openTasksWithFilter = useCallback((patch: Partial<TaskFilterState>) => {
+    setTaskFilters((prev) => ({ ...prev, ...patch }));
+    setRoute({ page: 'tasks' });
+    setMobileNavOpen(false);
+  }, []);
+
+  const setThemePreference = useCallback((pref: ThemePreference) => {
+    setThemePreferenceState(pref);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemePreferenceState((prev) => {
+      const current = resolveTheme(prev);
+      return current === 'dark' ? 'light' : 'dark';
+    });
+  }, []);
+
+  const currentUser = useMemo(() => {
+    return data.people.find((p) => p.id === data.currentUserId) ?? data.people[0];
+  }, [data.people, data.currentUserId]);
+
+  const signIn = useCallback((email?: string) => {
+    setData((prev) => {
+      const matched = email
+        ? prev.people.find((p) => p.email.toLowerCase() === email.trim().toLowerCase())
+        : undefined;
+      return {
+        ...prev,
+        isSignedIn: true,
+        currentUserId: matched ? matched.id : prev.currentUserId,
+      };
+    });
+  }, []);
+
+  const signOut = useCallback(() => {
+    setSelectedTaskId(null);
+    setCommandOpen(false);
+    setData((prev) => ({ ...prev, isSignedIn: false }));
+  }, []);
+
+  const switchCurrentUser = useCallback((personId: string) => {
+    setData((prev) => ({ ...prev, currentUserId: personId }));
+  }, []);
+
+  const updateWorkspace = useCallback(
+    (patch: Partial<Workspace>) => {
+      setData((prev) => ({
+        ...prev,
+        workspace: { ...prev.workspace, ...patch },
+      }));
+      pushToast('Workspace settings saved');
+    },
+    [pushToast]
+  );
+
+  const rescheduleTask = useCallback(
+    (taskId: string, startDate: string, durationDays: number) => {
+      const clampedDuration = Math.max(1, Math.round(durationDays));
+      setData((prev) => {
+        const target = prev.tasks.find((t) => t.id === taskId);
+        if (!target) return prev;
+        if (target.startDate === startDate && target.durationDays === clampedDuration) {
+          return prev;
+        }
+        const snap = makeSnapshot(prev);
+        const endIso = getEndDate(startDate, clampedDuration);
+        pushToast(`${target.title} now runs ${formatDateRange(startDate, endIso)}`, snap);
+        return {
+          ...prev,
+          tasks: prev.tasks.map((t) =>
+            t.id === taskId
+              ? { ...t, startDate, durationDays: clampedDuration }
+              : t
+          ),
+        };
+      });
+    },
+    [makeSnapshot, pushToast]
+  );
+
+  const setTaskStatus = useCallback(
+    (taskId: string, status: TaskStatus) => {
+      const statusLabel = TASK_STATUS_META[status].label;
+      setData((prev) => {
+        const target = prev.tasks.find((t) => t.id === taskId);
+        if (!target || target.status === status) return prev;
+        const snap = makeSnapshot(prev);
+        pushToast(`${target.title} moved to ${statusLabel}`, snap);
+        return {
+          ...prev,
+          tasks: prev.tasks.map((t) =>
+            t.id === taskId
+              ? {
+                  ...t,
+                  status,
+                  completedAt: status === 'done' ? today : undefined,
+                }
+              : t
+          ),
+        };
+      });
+    },
+    [makeSnapshot, pushToast, today]
+  );
+
+  const setTaskPriority = useCallback(
+    (taskId: string, priority: TaskPriority) => {
+      setData((prev) => {
+        const target = prev.tasks.find((t) => t.id === taskId);
+        if (!target || target.priority === priority) return prev;
+        const snap = makeSnapshot(prev);
+        pushToast(`${target.title} priority set to ${priority}`, snap);
+        return {
+          ...prev,
+          tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, priority } : t)),
+        };
+      });
+    },
+    [makeSnapshot, pushToast]
+  );
+
+  const toggleTaskAssignee = useCallback(
+    (taskId: string, personId: string) => {
+      setData((prev) => {
+        const target = prev.tasks.find((t) => t.id === taskId);
+        const person = prev.people.find((p) => p.id === personId);
+        if (!target || !person) return prev;
+
+        const currentSet = new Set(target.assigneeIds ?? []);
+        const snap = makeSnapshot(prev);
+        const isRemoving = currentSet.has(personId);
+        if (isRemoving) {
+          currentSet.delete(personId);
+          pushToast(`${person.firstName} removed from ${target.title}`, snap);
+        } else {
+          currentSet.add(personId);
+          pushToast(`${person.firstName} assigned to ${target.title}`, snap);
+        }
+
+        const updatedProjects = isRemoving
+          ? prev.projects
+          : prev.projects.map((pr) => {
+              if (pr.id !== target.projectId) return pr;
+              const set = new Set(pr.memberIds ?? [pr.leadId]);
+              set.add(pr.leadId);
+              set.add(personId);
+              return { ...pr, memberIds: Array.from(set) };
+            });
+
+        return {
+          ...prev,
+          projects: updatedProjects,
+          tasks: prev.tasks.map((t) =>
+            t.id === taskId ? { ...t, assigneeIds: Array.from(currentSet) } : t
+          ),
+        };
+      });
+    },
+    [makeSnapshot, pushToast]
+  );
+
+  const saveTask = useCallback(
+    (input: TaskInput) => {
+      const cleanedAssignees = Array.from(
+        new Set((input.assigneeIds ?? []).filter(Boolean))
+      );
+      const splitEffort = input.splitEffort ?? true;
+
+      setData((prev) => {
+        const snap = makeSnapshot(prev);
+        // Ensure task owner and all co-assignees are included in the project's memberIds
+        const updatedProjects = prev.projects.map((p) => {
+          if (p.id !== input.projectId) return p;
+          const existing = new Set(p.memberIds ?? [p.leadId]);
+          existing.add(p.leadId);
+          existing.add(input.ownerId);
+          for (const aid of cleanedAssignees) {
+            existing.add(aid);
+          }
+          return { ...p, memberIds: Array.from(existing) };
+        });
+
+        if (input.id) {
+          pushToast(`${input.title} saved`, snap);
+          return {
+            ...prev,
+            projects: updatedProjects,
+            tasks: prev.tasks.map((t) =>
+              t.id === input.id
+                ? {
+                    ...t,
+                    title: input.title.trim(),
+                    brief: input.brief.trim(),
+                    projectId: input.projectId,
+                    ownerId: input.ownerId,
+                    assigneeIds: cleanedAssignees,
+                    splitEffort,
+                    startDate: input.startDate,
+                    durationDays: Math.max(1, input.durationDays),
+                    hoursPerWeek: Math.max(1, input.hoursPerWeek),
+                    status: input.status,
+                    priority: input.priority,
+                    completedAt:
+                      input.status === 'done' ? t.completedAt ?? today : undefined,
+                  }
+                : t
+            ),
+          };
+        }
+
+        const newTask: Task = {
+          id: `task-${Date.now()}`,
+          title: input.title.trim(),
+          brief: input.brief.trim(),
+          projectId: input.projectId,
+          ownerId: input.ownerId,
+          assigneeIds: cleanedAssignees,
+          splitEffort,
+          startDate: input.startDate,
+          durationDays: Math.max(1, input.durationDays),
+          hoursPerWeek: Math.max(1, input.hoursPerWeek),
+          status: input.status,
+          priority: input.priority,
+          completedAt: input.status === 'done' ? today : undefined,
+          checklist: [],
+          comments: [],
+        };
+        pushToast(`${newTask.title} added`, snap);
+        return {
+          ...prev,
+          projects: updatedProjects,
+          tasks: [...prev.tasks, newTask],
+        };
+      });
+      setTaskModalState({ open: false });
+    },
+    [makeSnapshot, pushToast, today]
+  );
+
+  const deleteTask = useCallback(
+    (taskId: string) => {
+      setData((prev) => {
+        const target = prev.tasks.find((t) => t.id === taskId);
+        if (!target) return prev;
+        const snap = makeSnapshot(prev);
+        pushToast(`${target.title} deleted`, snap);
+        return {
+          ...prev,
+          tasks: prev.tasks.filter((t) => t.id !== taskId),
+        };
+      });
+      setSelectedTaskId((cur) => (cur === taskId ? null : cur));
+      setTaskModalState({ open: false });
+    },
+    [makeSnapshot, pushToast]
+  );
+
+  const toggleChecklistItem = useCallback((taskId: string, itemId: string) => {
+    setData((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              checklist: t.checklist.map((item) =>
+                item.id === itemId ? { ...item, done: !item.done } : item
+              ),
+            }
+          : t
+      ),
+    }));
+  }, []);
+
+  const addChecklistItem = useCallback((taskId: string, text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setData((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              checklist: [
+                ...t.checklist,
+                { id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, text: trimmed, done: false },
+              ],
+            }
+          : t
+      ),
+    }));
+  }, []);
+
+  const removeChecklistItem = useCallback((taskId: string, itemId: string) => {
+    setData((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              checklist: t.checklist.filter((item) => item.id !== itemId),
+            }
+          : t
+      ),
+    }));
+  }, []);
+
+  const addTaskComment = useCallback((taskId: string, body: string) => {
+    const trimmed = body.trim();
+    if (!trimmed) return;
+    setData((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              comments: [
+                ...t.comments,
+                {
+                  id: `cm-${Date.now()}`,
+                  authorId: prev.currentUserId,
+                  body: trimmed,
+                  createdAt: new Date().toISOString(),
+                },
+              ],
+            }
+          : t
+      ),
+    }));
+  }, []);
+
+  const saveProject = useCallback(
+    (input: ProjectInput) => {
+      let targetProjectId = input.id;
+      const uniqueMembers = Array.from(new Set([input.leadId, ...input.memberIds]));
+      setData((prev) => {
+        const snap = makeSnapshot(prev);
+        if (input.id) {
+          const allowedSet = new Set(uniqueMembers);
+          const updatedTasks = prev.tasks.map((t) => {
+            if (t.projectId !== input.id) return t;
+            const nextOwnerId = allowedSet.has(t.ownerId) ? t.ownerId : input.leadId;
+            const nextAssignees = t.assigneeIds
+              ? t.assigneeIds.filter((id) => allowedSet.has(id))
+              : undefined;
+            if (
+              nextOwnerId === t.ownerId &&
+              (nextAssignees?.length ?? 0) === (t.assigneeIds?.length ?? 0)
+            ) {
+              return t;
+            }
+            return {
+              ...t,
+              ownerId: nextOwnerId,
+              assigneeIds: nextAssignees,
+            };
+          });
+
+          pushToast(`${input.name} updated`, snap);
+          return {
+            ...prev,
+            projects: prev.projects.map((p) =>
+              p.id === input.id
+                ? {
+                    ...p,
+                    name: input.name.trim(),
+                    client: input.client.trim(),
+                    color: input.color,
+                    leadId: input.leadId,
+                    memberIds: uniqueMembers,
+                    startDate: input.startDate,
+                    shipDate: input.shipDate,
+                    description: input.description?.trim(),
+                  }
+                : p
+            ),
+            tasks: updatedTasks,
+          };
+        }
+
+        const newId = `proj-${Date.now()}`;
+        targetProjectId = newId;
+        const created: Project = {
+          id: newId,
+          name: input.name.trim(),
+          client: input.client.trim(),
+          color: input.color,
+          leadId: input.leadId,
+          memberIds: uniqueMembers,
+          startDate: input.startDate,
+          shipDate: input.shipDate,
+          description: input.description?.trim(),
+        };
+        pushToast(`${created.name} created`, snap);
+        return {
+          ...prev,
+          projects: [...prev.projects, created],
+        };
+      });
+      setProjectModalState({ open: false });
+      if (!input.id && targetProjectId) {
+        setRoute({ page: 'project', projectId: targetProjectId });
+      }
+    },
+    [makeSnapshot, pushToast]
+  );
+
+  const toggleProjectMember = useCallback(
+    (projectId: string, personId: string) => {
+      setData((prev) => {
+        const proj = prev.projects.find((p) => p.id === projectId);
+        const person = prev.people.find((pe) => pe.id === personId);
+        if (!proj || !person) return prev;
+        if (proj.leadId === personId) return prev; // Lead is always on the project
+
+        const taskOwners = prev.tasks
+          .filter((t) => t.projectId === projectId)
+          .map((t) => t.ownerId);
+        const currentSet = new Set([
+          proj.leadId,
+          ...(proj.memberIds ?? []),
+          ...taskOwners,
+        ]);
+
+        const isRemoving = currentSet.has(personId);
+        if (isRemoving && taskOwners.includes(personId)) {
+          // Cannot remove if they actively own tasks on this project without reassigning, or reassign their tasks to lead
+          const snap = makeSnapshot(prev);
+          currentSet.delete(personId);
+          pushToast(
+            `${person.firstName} removed from ${proj.name} (tasks reassigned to lead)`,
+            snap
+          );
+          return {
+            ...prev,
+            projects: prev.projects.map((p) =>
+              p.id === projectId ? { ...p, memberIds: Array.from(currentSet) } : p
+            ),
+            tasks: prev.tasks.map((t) =>
+              t.projectId === projectId && t.ownerId === personId
+                ? { ...t, ownerId: proj.leadId }
+                : t
+            ),
+          };
+        }
+
+        const snap = makeSnapshot(prev);
+        if (isRemoving) {
+          currentSet.delete(personId);
+          pushToast(`${person.firstName} removed from ${proj.name}`, snap);
+        } else {
+          currentSet.add(personId);
+          pushToast(`${person.firstName} added to ${proj.name}`, snap);
+        }
+
+        return {
+          ...prev,
+          projects: prev.projects.map((p) =>
+            p.id === projectId ? { ...p, memberIds: Array.from(currentSet) } : p
+          ),
+        };
+      });
+    },
+    [makeSnapshot, pushToast]
+  );
+
+  const deleteProject = useCallback(
+    (projectId: string) => {
+      setData((prev) => {
+        if (prev.projects.length <= 1) return prev;
+        const target = prev.projects.find((p) => p.id === projectId);
+        if (!target) return prev;
+        const snap = makeSnapshot(prev);
+        pushToast(`${target.name} removed`, snap);
+        return {
+          ...prev,
+          projects: prev.projects.filter((p) => p.id !== projectId),
+          tasks: prev.tasks.filter((t) => t.projectId !== projectId),
+        };
+      });
+      setProjectModalState({ open: false });
+      setRoute({ page: 'projects' });
+    },
+    [makeSnapshot, pushToast]
+  );
+
+  const savePerson = useCallback(
+    (personInput: Omit<Person, 'id' | 'initials' | 'firstName'> & { id?: string }) => {
+      const trimmedName = personInput.name.trim();
+      const firstName = trimmedName.split(/\s+/)[0] || trimmedName;
+      const initials = computeInitials(trimmedName);
+
+      setData((prev) => {
+        const snap = makeSnapshot(prev);
+        if (personInput.id) {
+          pushToast(`${trimmedName} updated`, snap);
+          return {
+            ...prev,
+            people: prev.people.map((p) =>
+              p.id === personInput.id
+                ? {
+                    ...p,
+                    ...personInput,
+                    name: trimmedName,
+                    firstName,
+                    initials,
+                  }
+                : p
+            ),
+          };
+        }
+        const created: Person = {
+          id: `person-${Date.now()}`,
+          name: trimmedName,
+          firstName,
+          initials,
+          email: personInput.email.trim(),
+          role: personInput.role.trim(),
+          avatarBg: personInput.avatarBg,
+          avatarText: personInput.avatarText,
+          hoursPerDay: personInput.hoursPerDay,
+        };
+        pushToast(`${created.name} joined the team`, snap);
+        return {
+          ...prev,
+          people: [...prev.people, created],
+        };
+      });
+    },
+    [makeSnapshot, pushToast]
+  );
+
+  const removePerson = useCallback(
+    (personId: string) => {
+      setData((prev) => {
+        if (prev.people.length <= 1) return prev;
+        const fallback = prev.people.find((p) => p.id !== personId)!;
+        const removed = prev.people.find((p) => p.id === personId);
+        if (!removed) return prev;
+        const snap = makeSnapshot(prev);
+        pushToast(`${removed.name} removed`, snap);
+        return {
+          ...prev,
+          people: prev.people.filter((p) => p.id !== personId),
+          currentUserId: prev.currentUserId === personId ? fallback.id : prev.currentUserId,
+          projects: prev.projects.map((pr) => ({
+            ...pr,
+            leadId: pr.leadId === personId ? fallback.id : pr.leadId,
+            memberIds: pr.memberIds
+              ? Array.from(
+                  new Set(
+                    pr.memberIds
+                      .filter((id) => id !== personId)
+                      .concat(pr.leadId === personId ? [fallback.id] : [])
+                  )
+                )
+              : undefined,
+          })),
+          tasks: prev.tasks.map((t) => ({
+            ...t,
+            ownerId: t.ownerId === personId ? fallback.id : t.ownerId,
+            assigneeIds: t.assigneeIds
+              ? t.assigneeIds.filter((id) => id !== personId && id !== (t.ownerId === personId ? fallback.id : t.ownerId))
+              : undefined,
+          })),
+        };
+      });
+    },
+    [makeSnapshot, pushToast]
+  );
+
+  const markNotificationRead = useCallback((id: string) => {
+    setData((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
+    }));
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setData((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => ({ ...n, read: true })),
+    }));
+  }, []);
+
+  const resetDemoData = useCallback(() => {
+    const seed = createSeedData(today);
+    setData({
+      ...seed,
+      currentUserId: seed.people[0]?.id ?? 'andri',
+      isSignedIn: true,
+      seedAnchorDate: today,
+      seedVersion: CURRENT_SEED_VERSION,
+    });
+    setSelectedTaskId(null);
+    pushToast('Workspace reset to Kode Kilat Digital defaults');
+  }, [pushToast, today]);
+
+  const exportWorkspaceJson = useCallback(() => {
+    return JSON.stringify(data, null, 2);
+  }, [data]);
+
+  const importWorkspaceJson = useCallback(
+    (jsonText: string): boolean => {
+      try {
+        const parsed = JSON.parse(jsonText) as Partial<PersistedData>;
+        if (
+          parsed &&
+          Array.isArray(parsed.people) &&
+          parsed.people.length > 0 &&
+          Array.isArray(parsed.projects) &&
+          Array.isArray(parsed.tasks)
+        ) {
+          setData((prev) => ({
+            ...prev,
+            workspace: parsed.workspace ?? prev.workspace,
+            people: parsed.people!,
+            projects: parsed.projects!,
+            tasks: parsed.tasks!,
+            notifications: Array.isArray(parsed.notifications)
+              ? parsed.notifications
+              : prev.notifications,
+            currentUserId: parsed.people![0].id,
+          }));
+          pushToast('Workspace imported successfully');
+          return true;
+        }
+      } catch {
+        // invalid JSON
+      }
+      return false;
+    },
+    [pushToast]
+  );
+
+  const addProjectDocument = useCallback(
+    (doc: ProjectDocument) => {
+      setData((prev) => {
+        const existing = prev.documents ?? [];
+        const replaced = existing.filter(
+          (d) => !(d.projectId === doc.projectId && d.docTypeId === doc.docTypeId)
+        );
+        for (const old of existing) {
+          if (old.projectId === doc.projectId && old.docTypeId === doc.docTypeId && old.id !== doc.id) {
+            void deleteDocBlob(old.id);
+          }
+        }
+        return {
+          ...prev,
+          documents: [...replaced, doc],
+        };
+      });
+      pushToast(`Uploaded ${doc.fileName}`);
+    },
+    [pushToast]
+  );
+
+  const removeProjectDocument = useCallback(
+    (docId: string) => {
+      setData((prev) => {
+        const target = (prev.documents ?? []).find((d) => d.id === docId);
+        if (!target) return prev;
+        void deleteDocBlob(docId);
+        pushToast(`Removed ${target.fileName}`);
+        return {
+          ...prev,
+          documents: (prev.documents ?? []).filter((d) => d.id !== docId),
+        };
+      });
+    },
+    [pushToast]
+  );
+
+  const value: StoreContextValue = {
+    today,
+    workspace: data.workspace,
+    people: data.people,
+    projects: data.projects,
+    tasks: data.tasks,
+    documents: data.documents ?? [],
+    notifications: data.notifications,
+    currentUser,
+    isSignedIn: data.isSignedIn,
+
+    themePreference,
+    resolvedTheme,
+    setThemePreference,
+    toggleTheme,
+
+    route,
+    navigate,
+    timelineSpanWeeks,
+    setTimelineSpanWeeks,
+    timelineCustomRange,
+    setTimelineCustomRange,
+    timelineOwnerFilter,
+    setTimelineOwnerFilter,
+    taskFilters,
+    setTaskFilters,
+    openTasksWithFilter,
+
+    selectedTaskId,
+    openTaskPanel: setSelectedTaskId,
+    closeTaskPanel: () => setSelectedTaskId(null),
+
+    taskModalState,
+    openNewTaskModal: (defaults) =>
+      setTaskModalState({
+        open: true,
+        defaultProjectId: defaults?.projectId,
+        defaultStatus: defaults?.status,
+      }),
+    openEditTaskModal: (task) => setTaskModalState({ open: true, task }),
+    closeTaskModal: () => setTaskModalState({ open: false }),
+
+    projectModalState,
+    openNewProjectModal: () => setProjectModalState({ open: true }),
+    openEditProjectModal: (project) => setProjectModalState({ open: true, project }),
+    closeProjectModal: () => setProjectModalState({ open: false }),
+
+    isTeamModalOpen,
+    teamModalEditPersonId,
+    setTeamModalOpen,
+
+    isCommandOpen,
+    setCommandOpen,
+
+    isMobileNavOpen,
+    setMobileNavOpen,
+
+    toast,
+    dismissToast,
+    undoLastAction,
+
+    signIn,
+    signOut,
+    switchCurrentUser,
+    updateWorkspace,
+
+    rescheduleTask,
+    setTaskStatus,
+    setTaskPriority,
+    toggleTaskAssignee,
+    saveTask,
+    deleteTask,
+
+    toggleChecklistItem,
+    addChecklistItem,
+    removeChecklistItem,
+    addTaskComment,
+
+    saveProject,
+    toggleProjectMember,
+    deleteProject,
+
+    addProjectDocument,
+    removeProjectDocument,
+
+    savePerson,
+    removePerson,
+
+    markNotificationRead,
+    markAllNotificationsRead,
+
+    resetDemoData,
+    importWorkspaceJson,
+    exportWorkspaceJson,
+  };
+
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+}
+
+export function useStore(): StoreContextValue {
+  const ctx = useContext(StoreContext);
+  if (!ctx) {
+    throw new Error('useStore must be used inside StoreProvider');
+  }
+  return ctx;
+}

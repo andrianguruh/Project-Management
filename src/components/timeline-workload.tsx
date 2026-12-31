@@ -1,0 +1,800 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  FolderKanban,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  getMemberWeeklyTimelineMatrix,
+  getProjectColorVars,
+  getTaskEndDate,
+  getWeekProjectsAndTasksBreakdown,
+} from '../lib/capacity';
+import {
+  addDays,
+  formatDateRange,
+  getMondayOfWeek,
+} from '../lib/dates';
+import { useStore } from '../lib/store';
+import { TASK_STATUS_META } from '../lib/status';
+import {
+  Avatar,
+  AvatarStack,
+  ClientBadge,
+  PriorityBadge,
+  ProjectDot,
+} from './shared';
+
+function getHeatColors(level: 0 | 1 | 2 | 3 | 4) {
+  switch (level) {
+    case 0:
+      return { bg: 'var(--heat-0-bg)', fg: 'var(--text-muted)' };
+    case 1:
+      return { bg: 'var(--heat-1-bg)', fg: 'var(--heat-1-text)' };
+    case 2:
+      return { bg: 'var(--heat-2-bg)', fg: 'var(--heat-2-text)' };
+    case 3:
+      return { bg: 'var(--heat-3-bg)', fg: 'var(--heat-3-text)' };
+    case 4:
+      return { bg: 'var(--heat-4-bg)', fg: 'var(--heat-4-text)' };
+  }
+}
+
+function fmtHours(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+export function MemberWeeklyLoadMatrix({
+  windowStartIso,
+  weeksCount,
+  ownerFilter,
+}: {
+  windowStartIso: string;
+  weeksCount: number;
+  ownerFilter: string | 'all';
+}) {
+  const { today, people, projects, tasks, openTaskPanel } = useStore();
+
+  const visiblePeople = useMemo(() => {
+    if (ownerFilter === 'all') return people;
+    return people.filter((p) => p.id === ownerFilter);
+  }, [people, ownerFilter]);
+
+  const matrix = useMemo(
+    () =>
+      getMemberWeeklyTimelineMatrix(
+        visiblePeople,
+        projects,
+        tasks,
+        windowStartIso,
+        weeksCount,
+        today
+      ),
+    [visiblePeople, projects, tasks, windowStartIso, weeksCount, today]
+  );
+
+  const [selectedCell, setSelectedCell] = useState<{
+    personId: string;
+    weekIndex: number;
+  } | null>(null);
+
+  const activeInspection = useMemo(() => {
+    if (!selectedCell) return null;
+    const row = matrix.rows.find((r) => r.person.id === selectedCell.personId);
+    const week = matrix.weeks[selectedCell.weekIndex];
+    const cell = row?.cells[selectedCell.weekIndex];
+    if (!row || !week || !cell) return null;
+    return { person: row.person, week, cell };
+  }, [matrix, selectedCell]);
+
+  return (
+    <div className="space-y-3 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 className="text-[15.5px] font-extrabold tracking-tight">
+            Member workload per week (Mon–Fri)
+          </h3>
+          <p className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Total booked hours vs weekly capacity for each member across the timeline. Click any cell to inspect its tasks.
+          </p>
+        </div>
+
+        <div
+          className="flex items-center gap-1.5 text-[11px] font-semibold shrink-0"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <span>Free</span>
+          {([0, 1, 2, 3, 4] as const).map((lvl) => (
+            <span
+              key={lvl}
+              className="w-3 h-3 rounded-full inline-block"
+              style={{
+                backgroundColor: getHeatColors(lvl).bg,
+                border: lvl === 0 ? '1px solid var(--border-subtle)' : undefined,
+              }}
+            />
+          ))}
+          <span>Overbooked</span>
+        </div>
+      </div>
+
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Member weekly workload matrix"
+        className="overflow-x-auto pb-1 outline-none"
+      >
+        <table className="w-full min-w-[680px] border-separate border-spacing-y-1.5 border-spacing-x-1.5 text-left">
+          <thead>
+            <tr>
+              <th
+                scope="col"
+                className="w-[196px] sm:w-[214px] sticky left-0 z-10 py-1.5 pr-2 text-[11.5px] font-bold"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                Member
+              </th>
+              {matrix.weeks.map((wk) => (
+                <th
+                  key={wk.weekIndex}
+                  scope="col"
+                  className="py-1.5 px-2 text-center align-bottom"
+                >
+                  <div className="inline-flex flex-col items-center gap-0.5">
+                    {wk.isCurrentWeek && (
+                      <span
+                        className="px-2 py-0.2 rounded-full text-[9.5px] font-extrabold uppercase tracking-wider"
+                        style={{
+                          backgroundColor: 'var(--bg-pill-active)',
+                          color: 'var(--text-pill-active)',
+                        }}
+                      >
+                        This week
+                      </span>
+                    )}
+                    <span className="text-[12px] font-extrabold tabular-nums">
+                      {wk.rangeLabel}
+                    </span>
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+
+          <tbody>
+            {matrix.rows.map(({ person, cells }) => (
+              <tr key={person.id}>
+                <th
+                  scope="row"
+                  className="sticky left-0 z-10 pr-2 py-1 font-normal"
+                  style={{ backgroundColor: 'var(--bg-surface)' }}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Avatar person={person} size="sm" />
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-extrabold truncate leading-tight">
+                        {person.name}
+                      </div>
+                      <div
+                        className="text-[11px] truncate tabular-nums"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        {person.role} · {Math.round(person.hoursPerDay * 5)}h/wk
+                      </div>
+                    </div>
+                  </div>
+                </th>
+
+                {cells.map((cell) => {
+                  const colors = getHeatColors(cell.heatLevel);
+                  const isSelected =
+                    selectedCell?.personId === person.id &&
+                    selectedCell?.weekIndex === cell.weekIndex;
+
+                  return (
+                    <td key={cell.weekIndex} className="p-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedCell(
+                            isSelected
+                              ? null
+                              : { personId: person.id, weekIndex: cell.weekIndex }
+                          )
+                        }
+                        style={{
+                          backgroundColor: colors.bg,
+                          color: colors.fg,
+                          border:
+                            cell.heatLevel === 0
+                              ? '1px solid var(--border-subtle)'
+                              : '1px solid transparent',
+                          boxShadow: isSelected
+                            ? '0 0 0 2px var(--bg-surface), 0 0 0 4px var(--text-primary)'
+                            : undefined,
+                        }}
+                        className="w-full h-12 px-2 rounded-xl flex flex-col items-center justify-center tabular-nums transition-transform hover:scale-[1.015] cursor-pointer"
+                      >
+                        <span className="text-[13px] font-extrabold leading-tight">
+                          {fmtHours(cell.bookedHours)}
+                          <span className="text-[11px] font-semibold opacity-75">
+                            /{fmtHours(cell.capacityHours)}h
+                          </span>
+                        </span>
+                        <span className="text-[10px] font-bold opacity-80 leading-tight">
+                          {cell.bookedHours === 0
+                            ? 'Free'
+                            : `${cell.slices.length} ${cell.slices.length === 1 ? 'task' : 'tasks'} · ${cell.utilizationPct}%`}
+                        </span>
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+
+          {/* Team Weekly Totals Footer */}
+          {visiblePeople.length > 1 && (
+            <tfoot>
+              <tr>
+                <th
+                  scope="row"
+                  className="sticky left-0 z-10 pr-2 pt-2 text-[12px] font-extrabold"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  Total team / week
+                </th>
+                {matrix.weekTotals.map((tot) => (
+                  <td key={tot.weekIndex} className="pt-2 text-center">
+                    <div
+                      className="py-1.5 px-2 rounded-xl tabular-nums"
+                      style={{
+                        backgroundColor: 'var(--bg-surface-subtle)',
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      <div className="text-[12.5px] font-extrabold">
+                        {tot.bookedHours}
+                        <span className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                          /{tot.capacityHours}h
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-bold" style={{ color: 'var(--text-secondary)' }}>
+                        {tot.utilizationPct}% team load
+                      </div>
+                    </div>
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+
+      {/* Inline Drill-Down for Clicked Member + Week */}
+      {activeInspection && (
+        <div
+          style={{
+            backgroundColor: 'var(--bg-surface-subtle)',
+            border: '1px solid var(--border-subtle)',
+          }}
+          className="p-4 rounded-[20px] space-y-3 animate-modal"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <Avatar person={activeInspection.person} size="md" />
+              <div>
+                <div className="text-[14px] font-extrabold">
+                  {activeInspection.person.name} · Week of {activeInspection.week.rangeLabel}
+                </div>
+                <div
+                  className="text-[12px] font-bold tabular-nums"
+                  style={{
+                    color: activeInspection.cell.isOverbooked
+                      ? 'var(--danger-solid)'
+                      : 'var(--text-secondary)',
+                  }}
+                >
+                  {fmtHours(activeInspection.cell.bookedHours)} of{' '}
+                  {fmtHours(activeInspection.cell.capacityHours)} h booked
+                  {activeInspection.cell.overHours > 0
+                    ? ` · ${fmtHours(activeInspection.cell.overHours)} h over weekly limit`
+                    : activeInspection.cell.hasOverbookedDay
+                      ? ' · Daily limit exceeded on overlapping days'
+                      : ` · ${fmtHours(activeInspection.cell.freeHours)} h free`}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSelectedCell(null)}
+              aria-label="Close weekly breakdown"
+              className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--bg-surface-muted)] cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {activeInspection.cell.slices.length === 0 ? (
+            <p className="text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
+              No scheduled open tasks during this week.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {activeInspection.cell.slices.map((sl) => {
+                const pVars = getProjectColorVars(sl.project.color);
+                const pct = Math.min(
+                  100,
+                  Math.round(
+                    (sl.weekHours / Math.max(1, activeInspection.cell.capacityHours)) * 100
+                  )
+                );
+                return (
+                  <button
+                    key={sl.task.id}
+                    type="button"
+                    onClick={() => openTaskPanel(sl.task.id)}
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                    className="w-full p-3 rounded-xl flex items-center justify-between gap-3 text-left hover:border-[var(--border-strong)] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ProjectDot color={sl.project.color} size={9} />
+                      <div className="min-w-0">
+                        <div className="text-[13.5px] font-extrabold truncate">
+                          {sl.task.title}
+                        </div>
+                        <div
+                          className="text-[11.5px] truncate tabular-nums"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {sl.project.name} · {sl.activeDays} workday
+                          {sl.activeDays === 1 ? '' : 's'} ({sl.task.hoursPerWeek} h/wk rate)
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0 tabular-nums">
+                      <span className="text-[13.5px] font-extrabold">
+                        {fmtHours(sl.weekHours)} h
+                      </span>
+                      <span
+                        className="w-16 h-1.5 rounded-full overflow-hidden hidden sm:inline-block"
+                        style={{ backgroundColor: 'var(--bg-surface-muted)' }}
+                      >
+                        <span
+                          style={{ width: `${pct}%`, backgroundColor: pVars.solid }}
+                          className="block h-full rounded-full"
+                        />
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function WeeklyFocusBreakdownSection() {
+  const { today, projects, people, tasks, navigate, openTaskPanel } = useStore();
+
+  const currentMonday = useMemo(() => getMondayOfWeek(today), [today]);
+  const [selectedMonday, setSelectedMonday] = useState<string>(currentMonday);
+  const [groupBy, setGroupBy] = useState<'project' | 'member'>('project');
+
+  const breakdown = useMemo(
+    () =>
+      getWeekProjectsAndTasksBreakdown(
+        projects,
+        people,
+        tasks,
+        selectedMonday,
+        today
+      ),
+    [projects, people, tasks, selectedMonday, today]
+  );
+
+  return (
+    <section
+      id="weekly-focus-section"
+      style={{
+        backgroundColor: 'var(--bg-surface)',
+        border: '1px solid var(--border-subtle)',
+        boxShadow: 'var(--shadow-card)',
+      }}
+      className="p-5 sm:p-6 rounded-[24px] space-y-5"
+    >
+      {/* Section Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-[19px] font-extrabold tracking-tight">
+              {breakdown.isCurrentWeek
+                ? 'This week: Projects, tasks & workload'
+                : `Week of ${breakdown.rangeLabel}: Projects, tasks & workload`}
+            </h2>
+            <span
+              className="px-2.5 py-0.5 rounded-full text-[11.5px] font-extrabold tabular-nums"
+              style={{
+                backgroundColor: 'var(--bg-surface-subtle)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              {breakdown.totalBookedHours} / {breakdown.totalCapacityHours} h ({breakdown.utilizationPct}%)
+            </span>
+          </div>
+          <p
+            className="text-[12.5px] font-medium mt-0.5 tabular-nums"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {breakdown.rangeLabel} (Mon–Fri) · {breakdown.activeProjectsCount} active{' '}
+            {breakdown.activeProjectsCount === 1 ? 'project' : 'projects'} ·{' '}
+            {breakdown.activeTasksCount} running{' '}
+            {breakdown.activeTasksCount === 1 ? 'task' : 'tasks'}
+          </p>
+        </div>
+
+        {/* Week Navigation & Group Switcher */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Week Stepper */}
+          <div
+            className="h-9 p-1 rounded-full inline-flex items-center gap-0.5"
+            style={{
+              backgroundColor: 'var(--bg-surface-subtle)',
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedMonday((m) => addDays(m, -7))}
+              aria-label="Previous week"
+              className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedMonday(currentMonday)}
+              style={
+                breakdown.isCurrentWeek
+                  ? {
+                      backgroundColor: 'var(--bg-pill-active)',
+                      color: 'var(--text-pill-active)',
+                    }
+                  : { color: 'var(--text-secondary)' }
+              }
+              className="h-7 px-3 rounded-full text-[12px] font-bold cursor-pointer"
+            >
+              This week
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedMonday((m) => addDays(m, 7))}
+              aria-label="Next week"
+              className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--bg-surface)] cursor-pointer"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Group By Project vs By Member */}
+          <div
+            role="group"
+            aria-label="Weekly breakdown grouping"
+            className="h-9 p-1 rounded-full inline-flex items-center gap-1"
+            style={{
+              backgroundColor: 'var(--bg-surface-subtle)',
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setGroupBy('project')}
+              style={
+                groupBy === 'project'
+                  ? {
+                      backgroundColor: 'var(--bg-pill-active)',
+                      color: 'var(--text-pill-active)',
+                    }
+                  : { color: 'var(--text-secondary)' }
+              }
+              className="h-7 px-3 rounded-full inline-flex items-center gap-1.5 text-[12px] font-bold cursor-pointer"
+            >
+              <FolderKanban className="w-3.5 h-3.5" />
+              <span>By project</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setGroupBy('member')}
+              style={
+                groupBy === 'member'
+                  ? {
+                      backgroundColor: 'var(--bg-pill-active)',
+                      color: 'var(--text-pill-active)',
+                    }
+                  : { color: 'var(--text-secondary)' }
+              }
+              className="h-7 px-3 rounded-full inline-flex items-center gap-1.5 text-[12px] font-bold cursor-pointer"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>By member</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* MODE 1: GROUPED BY PROJECT */}
+      {groupBy === 'project' ? (
+        breakdown.byProject.length === 0 ? (
+          <div
+            className="py-10 rounded-2xl text-center text-[13.5px] font-medium"
+            style={{
+              backgroundColor: 'var(--bg-surface-subtle)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            No scheduled tasks in this week.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            {breakdown.byProject.map((group) => {
+              const pVars = getProjectColorVars(group.project.color);
+              const involvedPeople = group.members.map((m) => m.person);
+
+              return (
+                <article
+                  key={group.project.id}
+                  style={{
+                    backgroundColor: 'var(--bg-surface-subtle)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                  className="p-4 sm:p-5 rounded-[20px] flex flex-col justify-between gap-3.5"
+                >
+                  {/* Project Group Header */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <ClientBadge
+                        client={group.project.client}
+                        color={group.project.color}
+                      />
+                      <span
+                        className="px-3 py-1 rounded-full text-[12.5px] font-extrabold tabular-nums"
+                        style={{
+                          backgroundColor: pVars.soft,
+                          color: pVars.text,
+                        }}
+                      >
+                        {fmtHours(group.weekHours)} h this week
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => navigate('project', group.project.id)}
+                        className="text-[16.5px] font-extrabold tracking-tight hover:underline text-left cursor-pointer"
+                      >
+                        {group.project.name}
+                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <AvatarStack people={involvedPeople} size="xs" max={5} />
+                        <span
+                          className="text-[11.5px] font-bold tabular-nums"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {group.tasks.length} {group.tasks.length === 1 ? 'task' : 'tasks'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Tasks Running This Week in This Project */}
+                  <div className="space-y-2">
+                    {group.tasks.map((item) => {
+                      const endIso = getTaskEndDate(item.task);
+                      return (
+                        <button
+                          key={item.task.id}
+                          type="button"
+                          onClick={() => openTaskPanel(item.task.id)}
+                          style={{
+                            backgroundColor: 'var(--bg-surface)',
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                          className="w-full p-3 rounded-2xl flex items-center justify-between gap-3 text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[13.5px] font-extrabold truncate">
+                                {item.task.title}
+                              </span>
+                              <PriorityBadge priority={item.task.priority} />
+                              {item.isLate && (
+                                <span
+                                  className="px-2 py-0.5 rounded-full inline-flex items-center gap-1 text-[10.5px] font-extrabold"
+                                  style={{
+                                    backgroundColor: 'var(--danger-bg)',
+                                    color: 'var(--danger-text)',
+                                  }}
+                                >
+                                  <AlertTriangle className="w-3 h-3" />
+                                  <span>Late</span>
+                                </span>
+                              )}
+                            </div>
+
+                            <div
+                              className="flex flex-wrap items-center gap-2 text-[11.5px] font-medium tabular-nums"
+                              style={{ color: 'var(--text-secondary)' }}
+                            >
+                              <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: 'var(--text-primary)' }}>
+                                <AvatarStack people={item.participants} size="xs" max={4} />
+                                <span>
+                                  {item.participants.map((p) => p.firstName).join(', ')}
+                                </span>
+                              </span>
+                              <span>·</span>
+                              <span>{formatDateRange(item.task.startDate, endIso)}</span>
+                              <span>·</span>
+                              <span>
+                                {item.isCarryOver
+                                  ? 'Overdue carry-over'
+                                  : `${item.workdaysActive} workday${item.workdaysActive === 1 ? '' : 's'} (${item.task.hoursPerWeek} h/wk)`}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="text-right shrink-0 tabular-nums">
+                            <div className="text-[15px] font-extrabold">
+                              {item.isCarryOver
+                                ? `${item.task.hoursPerWeek}h/wk`
+                                : `${fmtHours(item.weekHours)} h`}
+                            </div>
+                            <div
+                              className="text-[10.5px] font-semibold"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {TASK_STATUS_META[item.task.status].label}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Per-Member Sub-Totals on This Project This Week */}
+                  <div
+                    className="pt-2.5 border-t flex flex-wrap items-center gap-2 text-[11.5px]"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <span className="font-bold" style={{ color: 'var(--text-muted)' }}>
+                      Member load:
+                    </span>
+                    {group.members.map((m) => (
+                      <span
+                        key={m.person.id}
+                        className="px-2 py-0.5 rounded-full inline-flex items-center gap-1.5 font-bold tabular-nums"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          border: '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <Avatar person={m.person} size="xs" />
+                        <span>{m.person.firstName}</span>
+                        <span style={{ color: 'var(--text-secondary)' }}>
+                          {fmtHours(m.hours)}h
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        /* MODE 2: GROUPED BY MEMBER FOR THE SELECTED WEEK */
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+          {breakdown.byMember.map((m) => (
+            <article
+              key={m.person.id}
+              style={{
+                backgroundColor: 'var(--bg-surface-subtle)',
+                border: m.isOverbooked
+                  ? '1.5px solid var(--danger-solid)'
+                  : '1px solid var(--border-subtle)',
+              }}
+              className="p-4 rounded-[20px] space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Avatar person={m.person} size="md" />
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-extrabold truncate">{m.person.name}</div>
+                    <div className="text-[11.5px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                      {m.person.role}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-right tabular-nums shrink-0">
+                  <span
+                    className="text-[16px] font-extrabold"
+                    style={{
+                      color: m.isOverbooked ? 'var(--danger-solid)' : 'var(--text-primary)',
+                    }}
+                  >
+                    {fmtHours(m.bookedHours)}
+                  </span>
+                  <span className="text-[12px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                    /{fmtHours(m.capacityHours)} h
+                  </span>
+                </div>
+              </div>
+
+              {m.tasks.length === 0 ? (
+                <div className="text-[12px] py-2" style={{ color: 'var(--text-muted)' }}>
+                  0 h booked this week
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {m.tasks.map((item) => (
+                    <button
+                      key={item.task.id}
+                      type="button"
+                      onClick={() => openTaskPanel(item.task.id)}
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                      className="w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left hover:border-[var(--border-strong)] cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ProjectDot color={item.project.color} size={8} />
+                        <span className="min-w-0">
+                          <span className="block text-[12.5px] font-bold truncate">
+                            {item.task.title}
+                          </span>
+                          <span
+                            className="block text-[11px] truncate"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            {item.project.client}
+                          </span>
+                        </span>
+                      </span>
+                      <span className="text-[12.5px] font-extrabold tabular-nums shrink-0">
+                        {item.isCarryOver
+                          ? `${item.task.hoursPerWeek}h/wk`
+                          : `${fmtHours(item.weekHours)} h`}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

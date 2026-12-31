@@ -1,0 +1,517 @@
+import { useMemo, useState } from 'react';
+import { Pencil, UserPlus, X } from 'lucide-react';
+import {
+  getPerson5WorkdayHours,
+  getPersonDayLoad,
+  getProjectColorVars,
+  getTaskEndDate,
+  getTeamNext5WorkdaysSummary,
+  isPersonAssignedToTask,
+} from '../lib/capacity';
+import {
+  formatDateRange,
+  formatDayNameDate,
+  formatWeekdayShort3,
+  getDayNumber,
+  getNextWorkdays,
+} from '../lib/dates';
+import { useStore } from '../lib/store';
+import { Avatar, ProjectDot } from '../components/shared';
+
+export function TeamPage() {
+  const {
+    today,
+    people,
+    projects,
+    tasks,
+    openTaskPanel,
+    setTeamModalOpen,
+  } = useStore();
+
+  const workdays10 = useMemo(() => getNextWorkdays(today, 10), [today]);
+  const teamWeek = useMemo(
+    () => getTeamNext5WorkdaysSummary(people, tasks, today),
+    [people, tasks, today]
+  );
+
+  // Precompute 10-day heatmap matrix
+  const matrix = useMemo(() => {
+    return people.map((person) => ({
+      person,
+      days: workdays10.map((d) => getPersonDayLoad(person, d, tasks)),
+    }));
+  }, [people, tasks, workdays10]);
+
+  // Default selected cell: first overbooked cell so the user immediately sees why someone is overbooked
+  const defaultOverCell = useMemo(() => {
+    for (const row of matrix) {
+      const over = row.days.find((d) => d.isOverbooked);
+      if (over) return { personId: row.person.id, date: over.date };
+    }
+    return null;
+  }, [matrix]);
+
+  const [selectedCell, setSelectedCell] = useState<{
+    personId: string;
+    date: string;
+  } | null>(defaultOverCell);
+
+  const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+
+  const activeInspection = useMemo(() => {
+    if (!selectedCell) return null;
+    const person = people.find((p) => p.id === selectedCell.personId);
+    if (!person) return null;
+    const load = getPersonDayLoad(person, selectedCell.date, tasks);
+    return { person, load };
+  }, [people, selectedCell, tasks]);
+
+  const getHeatCellColors = (level: 0 | 1 | 2 | 3 | 4) => {
+    switch (level) {
+      case 0:
+        return { bg: 'var(--heat-0-bg)', fg: 'transparent' };
+      case 1:
+        return { bg: 'var(--heat-1-bg)', fg: 'var(--heat-1-text)' };
+      case 2:
+        return { bg: 'var(--heat-2-bg)', fg: 'var(--heat-2-text)' };
+      case 3:
+        return { bg: 'var(--heat-3-bg)', fg: 'var(--heat-3-text)' };
+      case 4:
+        return { bg: 'var(--heat-4-bg)', fg: 'var(--heat-4-text)' };
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-[30px] font-extrabold tracking-tight leading-tight">Team</h1>
+          <p className="text-[13.5px] font-medium mt-1 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+            {people.length} people · {teamWeek.totalBooked} of {teamWeek.weeklyCapacity} h booked over the next 5 workdays
+            {teamWeek.overbookedPeople.length > 0 && (
+              <>
+                {' · '}
+                <span className="font-bold" style={{ color: 'var(--danger-solid)' }}>
+                  {teamWeek.overbookedPeople.map((p) => p.firstName).join(', ')} over
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setTeamModalOpen(true)}
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-subtle)',
+            color: 'var(--text-primary)',
+          }}
+          className="h-10 px-4 rounded-full inline-flex items-center gap-2 text-[13px] font-bold hover:border-[var(--border-strong)] self-start sm:self-auto cursor-pointer"
+        >
+          <UserPlus className="w-4 h-4" />
+          <span>Manage members</span>
+        </button>
+      </div>
+
+      {/* Main 10-Workday Load Heatmap Card */}
+      <section
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          border: '1px solid var(--border-subtle)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+        className="p-5 sm:p-6 rounded-[24px] space-y-5"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[19px] font-extrabold tracking-tight">Load, next two weeks</h2>
+            <p className="text-[12.5px] font-medium mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              Hours booked each day against each person’s working day
+            </p>
+          </div>
+
+          {/* 5-Step Legend */}
+          <div className="flex items-center gap-1.5 text-[11.5px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+            <span>Free</span>
+            {([0, 1, 2, 3, 4] as const).map((lvl) => (
+              <span
+                key={lvl}
+                className="w-3.5 h-3.5 rounded-full inline-block"
+                style={{
+                  backgroundColor: getHeatCellColors(lvl).bg,
+                  border: lvl === 0 ? '1px solid var(--border-subtle)' : undefined,
+                }}
+              />
+            ))}
+            <span>Over</span>
+          </div>
+        </div>
+
+        {/* Scrollable Heatmap Matrix */}
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Team 10-workday capacity heatmap"
+          className="overflow-x-auto pb-1 outline-none"
+        >
+          <div className="min-w-[720px] space-y-2">
+            {/* Column Headers (10 workdays) */}
+            <div className="grid grid-cols-[156px_repeat(10,minmax(0,1fr))] gap-1.5 items-end pb-1">
+              <div />
+              {workdays10.map((iso) => {
+                const isToday = iso === today;
+                return (
+                  <div key={iso} className="flex flex-col items-center gap-1 text-center">
+                    <span className="text-[11px] font-bold" style={{ color: 'var(--text-secondary)' }}>
+                      {formatWeekdayShort3(iso)}
+                    </span>
+                    <span
+                      style={
+                        isToday
+                          ? {
+                              backgroundColor: 'var(--timeline-today-pill-bg)',
+                              color: 'var(--timeline-today-pill-text)',
+                            }
+                          : { color: 'var(--text-primary)' }
+                      }
+                      className={`text-[12.5px] font-extrabold tabular-nums inline-flex items-center justify-center ${
+                        isToday ? 'w-6 h-6 rounded-full' : 'h-6'
+                      }`}
+                    >
+                      {getDayNumber(iso)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Person Rows */}
+            {matrix.map(({ person, days }) => (
+              <div
+                key={person.id}
+                className="grid grid-cols-[156px_repeat(10,minmax(0,1fr))] gap-1.5 items-center"
+              >
+                {/* Sticky Person Label */}
+                <div
+                  className="sticky left-0 z-10 pr-2 flex items-center gap-2.5 py-1"
+                  style={{ backgroundColor: 'var(--bg-surface)' }}
+                >
+                  <Avatar person={person} size="md" />
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] font-extrabold truncate leading-tight">
+                      {person.firstName}
+                    </div>
+                    <div className="text-[11.5px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                      {person.hoursPerDay} h day
+                    </div>
+                  </div>
+                </div>
+
+                {/* 10 Day Cells */}
+                {days.map((load) => {
+                  const isSelected =
+                    selectedCell?.personId === person.id &&
+                    selectedCell?.date === load.date;
+                  const colors = getHeatCellColors(load.heatLevel);
+                  const displayNum =
+                    load.bookedHours > 0
+                      ? Number.isInteger(load.bookedHours)
+                        ? String(load.bookedHours)
+                        : load.bookedHours.toFixed(1)
+                      : '';
+
+                  return (
+                    <button
+                      key={load.date}
+                      type="button"
+                      onClick={() =>
+                        setSelectedCell(
+                          isSelected
+                            ? null
+                            : { personId: person.id, date: load.date }
+                        )
+                      }
+                      aria-label={`${person.name} on ${formatDayNameDate(load.date)}: ${load.bookedHours} of ${load.capacityHours} hours booked`}
+                      style={{
+                        backgroundColor: colors.bg,
+                        color: colors.fg,
+                        boxShadow: isSelected
+                          ? '0 0 0 2px var(--bg-surface), 0 0 0 4px var(--text-primary)'
+                          : undefined,
+                      }}
+                      className="h-11 rounded-[11px] flex items-center justify-center text-[13px] font-extrabold tabular-nums transition-transform hover:scale-[1.02] cursor-pointer"
+                    >
+                      {displayNum}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+
+            {/* Daily Total Hours Summary Row */}
+            <div
+              className="grid grid-cols-[156px_repeat(10,minmax(0,1fr))] gap-1.5 items-center pt-2 mt-1 border-t"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div
+                className="sticky left-0 z-10 pr-2 py-1"
+                style={{ backgroundColor: 'var(--bg-surface)' }}
+              >
+                <div className="text-[12.5px] font-extrabold leading-tight">
+                  Total hours
+                </div>
+                <div className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                  of {Math.round(teamWeek.dailyCapacity)} h / day
+                </div>
+              </div>
+
+              {workdays10.map((iso, dayIdx) => {
+                const dayTotal = Number(
+                  matrix
+                    .reduce((acc, row) => acc + row.days[dayIdx].bookedHours, 0)
+                    .toFixed(1)
+                );
+                const isOver = dayTotal > teamWeek.dailyCapacity + 0.01;
+                const displayTotal = Number.isInteger(dayTotal)
+                  ? String(dayTotal)
+                  : dayTotal.toFixed(1);
+
+                return (
+                  <div
+                    key={iso}
+                    style={{
+                      backgroundColor: isOver
+                        ? 'var(--danger-bg)'
+                        : 'var(--bg-surface-subtle)',
+                      color: isOver
+                        ? 'var(--danger-text)'
+                        : dayTotal > 0
+                          ? 'var(--text-primary)'
+                          : 'var(--text-muted)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                    className="h-10 rounded-[11px] flex items-center justify-center text-[13px] font-extrabold tabular-nums"
+                  >
+                    {displayTotal} h
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Inline Day Drill-Down Inspector */}
+        {activeInspection ? (
+          <div
+            style={{
+              backgroundColor: 'var(--bg-surface-subtle)',
+              border: '1px solid var(--border-subtle)',
+            }}
+            className="p-4 sm:p-5 rounded-[20px] space-y-3 animate-modal"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <Avatar person={activeInspection.person} size="md" />
+                <div>
+                  <div className="text-[14px] font-extrabold">
+                    {activeInspection.person.firstName} ·{' '}
+                    {formatDayNameDate(activeInspection.load.date)}
+                  </div>
+                  <div
+                    className="text-[12.5px] font-bold tabular-nums"
+                    style={{
+                      color: activeInspection.load.isOverbooked
+                        ? 'var(--danger-solid)'
+                        : 'var(--text-secondary)',
+                    }}
+                  >
+                    {activeInspection.load.bookedHours} of{' '}
+                    {activeInspection.load.capacityHours} h ·{' '}
+                    {activeInspection.load.isOverbooked
+                      ? `${activeInspection.load.overHours} h over`
+                      : `${activeInspection.load.freeHours} h free`}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedCell(null)}
+                aria-label="Close day breakdown"
+                className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--bg-surface-muted)] cursor-pointer"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {activeInspection.load.contributions.length === 0 ? (
+              <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+                No active tasks scheduled on this workday.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {activeInspection.load.contributions.map(({ task, hours }) => {
+                  const proj = projectMap.get(task.projectId) ?? projects[0];
+                  const pVars = getProjectColorVars(proj.color);
+                  const barPct = Math.min(
+                    100,
+                    Math.round((hours / Math.max(1, activeInspection.person.hoursPerDay)) * 100)
+                  );
+                  return (
+                    <button
+                      key={task.id}
+                      type="button"
+                      onClick={() => openTaskPanel(task.id)}
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                      className="w-full p-3.5 rounded-2xl flex items-center justify-between gap-4 text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <ProjectDot color={proj.color} size={9} />
+                        <div className="min-w-0">
+                          <div className="text-[14px] font-extrabold truncate">{task.title}</div>
+                          <div
+                            className="text-[12px] font-medium tabular-nums truncate"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            {proj.name} · {formatDateRange(task.startDate, getTaskEndDate(task))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="text-[13.5px] font-extrabold tabular-nums">
+                          {hours} h
+                        </span>
+                        <span
+                          className="w-20 h-1.5 rounded-full overflow-hidden hidden sm:inline-block"
+                          style={{ backgroundColor: 'var(--bg-surface-muted)' }}
+                        >
+                          <span
+                            style={{
+                              width: `${barPct}%`,
+                              backgroundColor: pVars.solid,
+                            }}
+                            className="block h-full rounded-full"
+                          />
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Pick a day to see the work that fills it.
+          </p>
+        )}
+      </section>
+
+      {/* Bottom 3-Column Team Member Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {people.map((person) => {
+          const weekStat = getPerson5WorkdayHours(person, tasks, today);
+          const openPersonTasks = tasks.filter(
+            (t) => isPersonAssignedToTask(t, person.id) && t.status !== 'done'
+          );
+
+          return (
+            <article
+              key={person.id}
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-subtle)',
+                boxShadow: 'var(--shadow-card)',
+              }}
+              className="p-5 rounded-[22px] space-y-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar person={person} size="xl" />
+                  <div className="min-w-0">
+                    <h3 className="text-[15.5px] font-extrabold truncate">{person.name}</h3>
+                    <p className="text-[12.5px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                      {person.role}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="text-right tabular-nums">
+                    <span
+                      className="text-[18px] font-extrabold"
+                      style={{
+                        color: weekStat.isOver
+                          ? 'var(--danger-solid)'
+                          : 'var(--text-primary)',
+                      }}
+                    >
+                      {weekStat.booked}
+                    </span>
+                    <span className="text-[13px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                      /{weekStat.capacity} h
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTeamModalOpen(true, person.id)}
+                    aria-label={`Edit ${person.name}`}
+                    title={`Edit ${person.name}`}
+                    style={{
+                      backgroundColor: 'var(--bg-surface-subtle)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                    className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="text-[12px] font-semibold tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                  {openPersonTasks.length} open {openPersonTasks.length === 1 ? 'task' : 'tasks'}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {openPersonTasks.length === 0 ? (
+                    <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                      Clear schedule
+                    </span>
+                  ) : (
+                    openPersonTasks.map((t) => {
+                      const proj = projectMap.get(t.projectId) ?? projects[0];
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => openTaskPanel(t.id)}
+                          style={{
+                            backgroundColor: 'var(--bg-surface-subtle)',
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                          className="h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[12px] font-bold hover:border-[var(--border-strong)] cursor-pointer"
+                        >
+                          <ProjectDot color={proj.color} size={7} />
+                          <span className="truncate max-w-[150px]">{t.title}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

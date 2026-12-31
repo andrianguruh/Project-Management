@@ -1,0 +1,356 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Download,
+  Monitor,
+  Moon,
+  RotateCcw,
+  Sun,
+  Upload,
+} from 'lucide-react';
+import { useStore } from '../lib/store';
+import type { ThemePreference } from '../lib/types';
+import { Avatar } from '../components/shared';
+
+export function SettingsPage() {
+  const {
+    workspace,
+    people,
+    currentUser,
+    themePreference,
+    resolvedTheme,
+    setThemePreference,
+    switchCurrentUser,
+    updateWorkspace,
+    exportWorkspaceJson,
+    importWorkspaceJson,
+    resetDemoData,
+  } = useStore();
+
+  const [studioName, setStudioName] = useState(workspace.name);
+  const [defaultHours, setDefaultHours] = useState(workspace.defaultHoursPerDay);
+  const [importError, setImportError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setStudioName(workspace.name);
+    setDefaultHours(workspace.defaultHoursPerDay);
+  }, [workspace.name, workspace.defaultHoursPerDay]);
+
+  const handleDownloadJson = () => {
+    const json = exportWorkspaceJson();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${workspace.name.toLowerCase().replace(/\s+/g, '-')}-project-management-dashboard.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-5 max-w-[920px]">
+      <div>
+        <h1 className="text-[30px] font-extrabold tracking-tight leading-tight">Settings</h1>
+        <p className="text-[13.5px] font-medium mt-1" style={{ color: 'var(--text-secondary)' }}>
+          Workspace preferences, appearance, notifications, and local data portability
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Workspace General */}
+        <section
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--shadow-card)',
+          }}
+          className="p-5 sm:p-6 rounded-[24px] space-y-4"
+        >
+          <h2 className="text-[17px] font-extrabold tracking-tight">Workspace</h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!studioName.trim()) return;
+              updateWorkspace({
+                name: studioName.trim(),
+                defaultHoursPerDay: defaultHours,
+              });
+            }}
+            className="space-y-3.5"
+          >
+            <div>
+              <label htmlFor="ws-name" className="block text-[12.5px] font-bold mb-1.5">
+                Studio or team name
+              </label>
+              <input
+                id="ws-name"
+                type="text"
+                value={studioName}
+                onChange={(e) => setStudioName(e.target.value)}
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+                className="w-full h-10 px-3.5 rounded-xl text-[13.5px] font-semibold outline-none focus:border-[var(--border-strong)]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="ws-hours" className="block text-[12.5px] font-bold mb-1.5">
+                Default daily working capacity
+              </label>
+              <select
+                id="ws-hours"
+                value={defaultHours}
+                onChange={(e) => setDefaultHours(Number(e.target.value))}
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+                className="w-full h-10 px-3 rounded-xl text-[13.5px] font-bold tabular-nums outline-none"
+              >
+                <option value={8}>8 hours / day (40 h/week)</option>
+                <option value={6.4}>6.4 hours / day (32 h/week)</option>
+                <option value={6}>6 hours / day (30 h/week)</option>
+              </select>
+            </div>
+
+            <button
+              type="submit"
+              style={{
+                backgroundColor: 'var(--bg-pill-active)',
+                color: 'var(--text-pill-active)',
+              }}
+              className="h-9 px-4 rounded-full text-[13px] font-bold hover:opacity-90 cursor-pointer"
+            >
+              Save workspace
+            </button>
+          </form>
+        </section>
+
+        {/* Appearance & Theme */}
+        <section
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--shadow-card)',
+          }}
+          className="p-5 sm:p-6 rounded-[24px] space-y-4"
+        >
+          <div>
+            <h2 className="text-[17px] font-extrabold tracking-tight">Appearance</h2>
+            <p className="text-[12.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              Choose how Project Management Dashboard renders across your devices.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'light', label: 'Light', icon: Sun },
+                { id: 'dark', label: 'Dark', icon: Moon },
+                {
+                  id: 'system',
+                  label: `System (${resolvedTheme})`,
+                  icon: Monitor,
+                },
+              ] as {
+                id: ThemePreference;
+                label: string;
+                icon: React.ComponentType<{ className?: string }>;
+              }[]
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = themePreference === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setThemePreference(opt.id)}
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--bg-pill-active)',
+                          color: 'var(--text-pill-active)',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-surface-subtle)',
+                          border: '1px solid var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }
+                  }
+                  className="p-3 rounded-2xl flex flex-col items-center justify-center gap-1.5 text-[12.5px] font-bold transition-colors cursor-pointer"
+                >
+                  <Icon className="w-4 h-4" />
+                  <span className="text-center leading-tight">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Alerts Toggles */}
+          <div className="pt-2 border-t space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <span className="text-[13px] font-semibold">
+                Highlight overdue tasks in project badges
+              </span>
+              <input
+                type="checkbox"
+                checked={workspace.overdueAlerts}
+                onChange={(e) => updateWorkspace({ overdueAlerts: e.target.checked })}
+                className="w-4 h-4 accent-[#4DC28D] cursor-pointer"
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <span className="text-[13px] font-semibold">
+                Warn when daily hours exceed working capacity
+              </span>
+              <input
+                type="checkbox"
+                checked={workspace.overbookedAlerts}
+                onChange={(e) => updateWorkspace({ overbookedAlerts: e.target.checked })}
+                className="w-4 h-4 accent-[#4DC28D] cursor-pointer"
+              />
+            </label>
+          </div>
+        </section>
+
+        {/* Active Perspective */}
+        <section
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--shadow-card)',
+          }}
+          className="p-5 sm:p-6 rounded-[24px] space-y-3"
+        >
+          <div>
+            <h2 className="text-[17px] font-extrabold tracking-tight">Active profile</h2>
+            <p className="text-[12.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              Switch the signed-in planner perspective for greetings and comments.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {people.map((person) => {
+              const active = person.id === currentUser.id;
+              return (
+                <button
+                  key={person.id}
+                  type="button"
+                  onClick={() => switchCurrentUser(person.id)}
+                  style={{
+                    backgroundColor: active
+                      ? 'var(--proj-blue-soft)'
+                      : 'var(--bg-surface-subtle)',
+                    border: active
+                      ? '1.5px solid #639EFF'
+                      : '1px solid var(--border-subtle)',
+                  }}
+                  className="p-2.5 rounded-2xl flex items-center gap-2.5 text-left cursor-pointer"
+                >
+                  <Avatar person={person} size="md" />
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-extrabold truncate">{person.name}</div>
+                    <div className="text-[11.5px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                      {person.role}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Data Portability & Reset */}
+        <section
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--shadow-card)',
+          }}
+          className="p-5 sm:p-6 rounded-[24px] flex flex-col justify-between gap-4"
+        >
+          <div>
+            <h2 className="text-[17px] font-extrabold tracking-tight">Workspace data</h2>
+            <p className="text-[12.5px] mt-0.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              All edits persist locally in your browser. Export a backup JSON snapshot or restore the original Kode Kilat Digital seed data at any time.
+            </p>
+          </div>
+
+          {importError && (
+            <div
+              className="p-2.5 rounded-xl text-[12px] font-bold"
+              style={{
+                backgroundColor: 'var(--danger-bg)',
+                color: 'var(--danger-text)',
+              }}
+            >
+              {importError}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadJson}
+              style={{
+                backgroundColor: 'var(--bg-surface-subtle)',
+                border: '1px solid var(--border-subtle)',
+              }}
+              className="h-9 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[12.5px] font-bold hover:border-[var(--border-strong)] cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export JSON</span>
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  const ok = importWorkspaceJson(String(reader.result ?? ''));
+                  setImportError(ok ? null : 'Invalid Project Management Dashboard workspace JSON file.');
+                };
+                reader.readAsText(file);
+                e.target.value = '';
+              }}
+            />
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              style={{
+                backgroundColor: 'var(--bg-surface-subtle)',
+                border: '1px solid var(--border-subtle)',
+              }}
+              className="h-9 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[12.5px] font-bold hover:border-[var(--border-strong)] cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Import JSON</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={resetDemoData}
+              style={{
+                backgroundColor: 'var(--danger-bg)',
+                color: 'var(--danger-text)',
+              }}
+              className="h-9 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[12.5px] font-bold hover:opacity-90 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset demo data</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

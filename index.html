@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Project Management Dashboard — Kode Kilat Digital</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%23F3C144'/%3E%3Crect x='8' y='10' width='12' height='3.5' rx='1.75' fill='%23151411'/%3E%3Crect x='13' y='16.25' width='15' height='3.5' rx='1.75' fill='%23151411'/%3E%3Crect x='9' y='22.5' width='11' height='3.5' rx='1.75' fill='%23151411'/%3E%3C/svg%3E"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('pmd_theme_v1') || localStorage.getItem('loadstar_theme_v1');
+          var theme = saved === 'light' || saved === 'dark'
+            ? saved
+            : saved === 'system'
+              ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+              : 'dark';
+          document.documentElement.setAttribute('data-theme', theme);
+          document.documentElement.style.colorScheme = theme;
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
