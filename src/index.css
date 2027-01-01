@@ -15,11 +15,11 @@
   --bg-surface-subtle: #F4F2EB;
   --bg-surface-muted: #ECE9DF;
   --bg-surface-elevated: #FFFFFF;
-  --bg-hero-card: #18191D;
-  --text-hero-card: #FAFAF9;
-  --text-hero-muted: rgba(250, 250, 249, 0.65);
-  --bg-hero-row: #25272D;
-  --bg-hero-row-hover: #2E3139;
+  --bg-hero-card: #DCEAFF;
+  --text-hero-card: #0F2147;
+  --text-hero-muted: rgba(15, 33, 71, 0.68);
+  --bg-hero-row: rgba(255, 255, 255, 0.72);
+  --bg-hero-row-hover: rgba(255, 255, 255, 0.92);
   --bg-pill-active: #151619;
   --text-pill-active: #FFFFFF;
   --text-primary: #151619;

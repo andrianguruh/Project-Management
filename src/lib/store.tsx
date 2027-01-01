@@ -330,6 +330,9 @@ interface StoreContextValue {
 
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
+  deleteNotification: (id: string) => void;
+  clearAllNotifications: () => void;
+  addNotification: (notif: Omit<NotificationItem, 'id' | 'timeLabel' | 'createdAt' | 'read'>) => void;
 
   resetDemoData: () => void;
   importWorkspaceJson: (jsonText: string) => boolean;
@@ -929,8 +932,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (!target || target.status === status) return prev;
         const snap = makeSnapshot(prev);
         pushToast(`${target.title} moved to ${statusLabel}`, snap);
+        const statusNotif: NotificationItem = {
+          id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          title: `${target.title} → ${statusLabel}`,
+          detail: `Status task diperbarui menjadi ${statusLabel}.`,
+          timeLabel: 'Baru saja',
+          createdAt: new Date().toISOString(),
+          read: false,
+          kind: status === 'revision' ? 'late' : 'schedule',
+          taskId: target.id,
+          projectId: target.projectId,
+          targetPage: 'tasks',
+        };
         return {
           ...prev,
+          notifications: [statusNotif, ...prev.notifications].slice(0, 50),
           tasks: prev.tasks.map((t) =>
             t.id === taskId
               ? {
@@ -1469,6 +1485,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const deleteNotification = useCallback(
+    (id: string) => {
+      setData((prev) => ({
+        ...prev,
+        notifications: prev.notifications.filter((n) => n.id !== id),
+      }));
+      pushToast('Notification deleted');
+    },
+    [pushToast]
+  );
+
+  const clearAllNotifications = useCallback(() => {
+    setData((prev) => ({
+      ...prev,
+      notifications: [],
+    }));
+    pushToast('All notifications cleared');
+  }, [pushToast]);
+
+  const addNotification = useCallback(
+    (notif: Omit<NotificationItem, 'id' | 'timeLabel' | 'createdAt' | 'read'>) => {
+      const item: NotificationItem = {
+        ...notif,
+        id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        timeLabel: 'Baru saja',
+        createdAt: new Date().toISOString(),
+        read: false,
+      };
+      setData((prev) => ({
+        ...prev,
+        notifications: [item, ...prev.notifications].slice(0, 50),
+      }));
+    },
+    []
+  );
+
   const resetDemoData = useCallback(() => {
     const seed = createSeedData(today);
     setData({
@@ -1663,6 +1715,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     markNotificationRead,
     markAllNotificationsRead,
+    deleteNotification,
+    clearAllNotifications,
+    addNotification,
 
     resetDemoData,
     importWorkspaceJson,

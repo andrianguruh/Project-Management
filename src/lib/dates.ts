@@ -180,3 +180,43 @@ export function formatTaskStartRelation(startIso: string, endIso: string, todayI
   }
   return `${toEnd} ${toEnd === 1 ? 'day' : 'days'} left`;
 }
+
+/**
+ * Formats a notification timestamp in GMT+7 (Asia/Jakarta / WIB)
+ * with live relative elapsed time (e.g. "5 mnt lalu · 1 Jan 2027, 11:25 WIB").
+ */
+export function formatNotificationTimeWib(
+  createdAt: string | undefined,
+  fallbackLabel: string,
+  nowMs: number = Date.now()
+): string {
+  if (!createdAt) return fallbackLabel;
+  const ts = Date.parse(createdAt);
+  if (Number.isNaN(ts)) return fallbackLabel;
+
+  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+  let rel: string;
+  if (diffSec < 60) {
+    rel = 'Baru saja';
+  } else if (diffSec < 3600) {
+    rel = `${Math.floor(diffSec / 60)} mnt lalu`;
+  } else if (diffSec < 86400) {
+    rel = `${Math.floor(diffSec / 3600)} jam lalu`;
+  } else {
+    rel = `${Math.floor(diffSec / 86400)} hari lalu`;
+  }
+
+  const wibText = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+    .format(new Date(ts))
+    .replace(/\./g, ':');
+
+  return `${rel} · ${wibText} WIB`;
+}

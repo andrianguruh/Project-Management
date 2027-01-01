@@ -22,6 +22,15 @@ import {
 } from '../lib/dates';
 import { useStore } from '../lib/store';
 import { TASK_STATUS_META } from '../lib/status';
+import { NavTooltip } from './nav-tooltip';
+
+const WEEKLY_HEAT_LEGEND: Record<0 | 1 | 2 | 3 | 4, { title: string; desc: string }> = {
+  0: { title: 'Free (0%)', desc: 'Tidak ada beban kerja minggu ini (0 Hr)' },
+  1: { title: 'Light Load (1% – 44%)', desc: 'Beban ringan (~0.1 – 17.5 Hr dari 40 Hr/minggu)' },
+  2: { title: 'Moderate Load (45% – 75%)', desc: 'Beban normal / sedang (~18 – 30 Hr dari 40 Hr/minggu)' },
+  3: { title: 'Full Optimal (76% – 100%)', desc: 'Beban penuh optimal (~30.4 – 40 Hr dari 40 Hr/minggu)' },
+  4: { title: 'Overbooked (> 100%)', desc: 'Melebihi kapasitas mingguan (> 40 Hr/minggu)' },
+};
 import {
   Avatar,
   AvatarStack,
@@ -110,14 +119,22 @@ export function MemberWeeklyLoadMatrix({
         >
           <span>Free</span>
           {([0, 1, 2, 3, 4] as const).map((lvl) => (
-            <span
-              key={lvl}
-              className="w-3 h-3 rounded-full inline-block"
-              style={{
-                backgroundColor: getHeatColors(lvl).bg,
-                border: lvl === 0 ? '1px solid var(--border-subtle)' : undefined,
-              }}
-            />
+            <div key={lvl} className="inline-flex">
+              <NavTooltip
+                title={WEEKLY_HEAT_LEGEND[lvl].title}
+                description={WEEKLY_HEAT_LEGEND[lvl].desc}
+              >
+                <span
+                  tabIndex={0}
+                  aria-label={`${WEEKLY_HEAT_LEGEND[lvl].title}: ${WEEKLY_HEAT_LEGEND[lvl].desc}`}
+                  className="w-3 h-3 rounded-full inline-block cursor-help"
+                  style={{
+                    backgroundColor: getHeatColors(lvl).bg,
+                    border: lvl === 0 ? '1px solid var(--border-subtle)' : undefined,
+                  }}
+                />
+              </NavTooltip>
+            </div>
           ))}
           <span>Overbooked</span>
         </div>

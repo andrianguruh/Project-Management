@@ -349,31 +349,50 @@ export function TimelinePage() {
             </div>
 
             <div className="grid grid-cols-5 gap-2 items-end h-[64px]">
-              {teamWeek.bars.map((bar) => {
-                const heightPct = Math.min(
-                  100,
-                  Math.max(14, Math.round((bar.bookedHours / Math.max(1, bar.capacityHours)) * 100))
-                );
-                return (
-                  <div key={bar.date} className="flex flex-col items-center justify-end h-full gap-1">
-                    <span
-                      className="text-[11px] font-bold tabular-nums leading-none"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      {bar.bookedHours}
-                    </span>
-                    <div
-                      style={{
-                        height: `${heightPct}%`,
-                        backgroundColor: bar.isToday
-                          ? 'var(--bg-pill-active)'
-                          : 'var(--bg-surface-muted)',
-                      }}
-                      className="w-full rounded-[7px] transition-all duration-200"
-                    />
-                  </div>
-                );
-              })}
+              {(() => {
+                const maxBooked = Math.max(0, ...teamWeek.bars.map((b) => b.bookedHours));
+                return teamWeek.bars.map((bar) => {
+                  const ratio = bar.capacityHours > 0 ? bar.bookedHours / bar.capacityHours : 0;
+                  // Scale bar height visually so differences (e.g. 2 Hr vs 4 Hr vs 15 Hr) are clearly visible
+                  const visualScaleMax =
+                    maxBooked > 0 ? Math.min(bar.capacityHours, Math.max(maxBooked, 8)) : bar.capacityHours;
+                  const heightPx =
+                    bar.bookedHours <= 0.01
+                      ? 6
+                      : Math.min(
+                          50,
+                          Math.max(11, Math.round((bar.bookedHours / Math.max(1, visualScaleMax)) * 50))
+                        );
+                  const barBg =
+                    bar.bookedHours <= 0.01
+                      ? 'var(--heat-0-bg)'
+                      : ratio > 1.001
+                        ? 'var(--heat-4-bg)'
+                        : ratio >= 0.76
+                          ? 'var(--heat-3-bg)'
+                          : ratio >= 0.45
+                            ? 'var(--heat-2-bg)'
+                            : 'var(--heat-1-bg)';
+                  return (
+                    <div key={bar.date} className="flex flex-col items-center justify-end h-full gap-1">
+                      <span
+                        className="text-[11px] font-bold tabular-nums leading-none"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        {bar.bookedHours}
+                      </span>
+                      <div
+                        style={{
+                          height: `${heightPx}px`,
+                          backgroundColor: barBg,
+                          border: bar.isToday ? '1.5px solid var(--text-primary)' : undefined,
+                        }}
+                        className="w-full rounded-[7px] transition-all duration-200"
+                      />
+                    </div>
+                  );
+                });
+              })()}
             </div>
 
             <div className="grid grid-cols-5 gap-2 mt-1.5 text-center">

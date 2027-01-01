@@ -594,7 +594,7 @@ export function getMemberWeeklyTimelineMatrix(
         bookedHours < capacityHours ? Number((capacityHours - bookedHours).toFixed(1)) : 0;
       const ratio = capacityHours > 0 ? bookedHours / capacityHours : 0;
       const utilizationPct = Math.round(ratio * 100);
-      const isOverbooked = bookedHours > capacityHours + 0.05 || hasOverbookedDay;
+      const isOverbooked = bookedHours > capacityHours + 0.05;
 
       let heatLevel: 0 | 1 | 2 | 3 | 4 = 0;
       if (bookedHours <= 0.05) {

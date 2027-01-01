@@ -100,6 +100,7 @@ export interface NotificationItem {
   title: string;
   detail: string;
   timeLabel: string;
+  createdAt?: string; // ISO timestamp for real-time GMT+7 (WIB) display
   read: boolean;
   kind: 'late' | 'overbooked' | 'comment' | 'schedule';
   taskId?: string;

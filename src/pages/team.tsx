@@ -19,6 +19,15 @@ import {
 import { canManageOtherProfiles } from '../lib/permissions';
 import { useStore } from '../lib/store';
 import { Avatar, ProjectDot } from '../components/shared';
+import { NavTooltip } from '../components/nav-tooltip';
+
+const HEAT_LEGEND_META: Record<0 | 1 | 2 | 3 | 4, { title: string; desc: string }> = {
+  0: { title: 'Free (0%)', desc: 'Tidak ada beban kerja (0 Hr)' },
+  1: { title: 'Light Load (1% – 44%)', desc: 'Beban ringan (~0.1 – 3.5 Hr dari 8 Hr/hari)' },
+  2: { title: 'Moderate Load (45% – 75%)', desc: 'Beban normal / sedang (~3.6 – 6 Hr dari 8 Hr/hari)' },
+  3: { title: 'Full Optimal (76% – 100%)', desc: 'Beban penuh optimal (~6.1 – 8 Hr dari 8 Hr/hari)' },
+  4: { title: 'Overbooked (> 100%)', desc: 'Melebihi kapasitas harian (> 8 Hr/hari)' },
+};
 
 export function TeamPage() {
   const {
@@ -140,20 +149,28 @@ export function TeamPage() {
             </p>
           </div>
 
-          {/* 5-Step Legend */}
+          {/* 5-Step Legend with Tooltips */}
           <div className="flex items-center gap-1.5 text-[11.5px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
             <span>Free</span>
             {([0, 1, 2, 3, 4] as const).map((lvl) => (
-              <span
-                key={lvl}
-                className="w-3.5 h-3.5 rounded-full inline-block"
-                style={{
-                  backgroundColor: getHeatCellColors(lvl).bg,
-                  border: lvl === 0 ? '1px solid var(--border-subtle)' : undefined,
-                }}
-              />
+              <div key={lvl} className="inline-flex">
+                <NavTooltip
+                  title={HEAT_LEGEND_META[lvl].title}
+                  description={HEAT_LEGEND_META[lvl].desc}
+                >
+                  <span
+                    tabIndex={0}
+                    aria-label={`${HEAT_LEGEND_META[lvl].title}: ${HEAT_LEGEND_META[lvl].desc}`}
+                    className="w-3.5 h-3.5 rounded-full inline-block cursor-help"
+                    style={{
+                      backgroundColor: getHeatCellColors(lvl).bg,
+                      border: lvl === 0 ? '1px solid var(--border-subtle)' : undefined,
+                    }}
+                  />
+                </NavTooltip>
+              </div>
             ))}
-            <span>Over</span>
+            <span>Overbooked</span>
           </div>
         </div>
 

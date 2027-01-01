@@ -185,14 +185,27 @@ export function createSeedData(referenceToday: string = getTodayISO()): SeedBund
   }
 
   const firstLate = tasks.find((t) => t.status !== 'done' && t.startDate < referenceToday);
+  const nowIso = new Date().toISOString();
+  const oneHourAgoIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const notifications: NotificationItem[] = [
+    {
+      id: 'notif-kkd-2',
+      title: 'Seluruh member project sudah memiliki jadwal harian',
+      detail: 'Contoh task 1 hari (default 1 jam/hari) tersedia dari awal hingga akhir setiap project.',
+      timeLabel: 'Baru saja',
+      createdAt: nowIso,
+      read: false,
+      kind: 'schedule',
+      targetPage: 'timeline',
+    },
     ...(firstLate
       ? [
           {
             id: 'notif-kkd-1',
             title: `${firstLate.title} perlu tindak lanjut`,
             detail: `${projects.find((p) => p.id === firstLate.projectId)?.name ?? ''}`,
-            timeLabel: '1h ago',
+            timeLabel: '1 jam lalu',
+            createdAt: oneHourAgoIso,
             read: false,
             kind: 'late' as const,
             taskId: firstLate.id,
@@ -201,15 +214,6 @@ export function createSeedData(referenceToday: string = getTodayISO()): SeedBund
           },
         ]
       : []),
-    {
-      id: 'notif-kkd-2',
-      title: 'Seluruh member project sudah memiliki jadwal harian',
-      detail: 'Contoh task 1 hari (default 1 jam/hari) tersedia dari awal hingga akhir setiap project.',
-      timeLabel: 'Just now',
-      read: false,
-      kind: 'schedule',
-      targetPage: 'timeline',
-    },
   ];
 
   return { workspace, people, projects, tasks, notifications };
