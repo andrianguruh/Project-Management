@@ -199,6 +199,14 @@ export interface TaskInput {
   priority: TaskPriority;
 }
 
+export interface ConfirmDialogOptions {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: 'primary' | 'danger';
+}
+
 export interface ProjectInput {
   id?: string;
   name: string;
@@ -278,6 +286,11 @@ interface StoreContextValue {
   toast: UndoToast | null;
   dismissToast: () => void;
   undoLastAction: () => void;
+
+  // Global Confirmation Dialog
+  confirmDialog: ConfirmDialogOptions | null;
+  requestConfirm: (options: ConfirmDialogOptions) => Promise<boolean>;
+  resolveConfirm: (confirmed: boolean) => void;
 
   // Domain Actions
   signIn: (identifier?: string, password?: string) => Promise<{ ok: boolean; error?: string }>;
@@ -631,6 +644,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [isCommandOpen, setCommandOpen] = useState(false);
   const [isMobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState<UndoToast | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogOptions | null>(null);
+  const confirmResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
+
+  const requestConfirm = useCallback((options: ConfirmDialogOptions): Promise<boolean> => {
+    return new Promise((resolve) => {
+      if (confirmResolverRef.current) {
+        confirmResolverRef.current(false);
+      }
+      confirmResolverRef.current = resolve;
+      setConfirmDialog(options);
+    });
+  }, []);
+
+  const resolveConfirm = useCallback((confirmed: boolean) => {
+    const resolver = confirmResolverRef.current;
+    confirmResolverRef.current = null;
+    setConfirmDialog(null);
+    resolver?.(confirmed);
+  }, []);
 
   // Global keyboard shortcut Ctrl+K / Cmd+K
   useEffect(() => {
@@ -1593,6 +1625,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toast,
     dismissToast,
     undoLastAction,
+
+    confirmDialog,
+    requestConfirm,
+    resolveConfirm,
 
     signIn,
     signUp,

@@ -38,6 +38,7 @@ export function TaskDetailPanel() {
     openEditTaskModal,
     duplicateTask,
     deleteTask,
+    requestConfirm,
     setTaskStatus,
     setTaskPriority,
     toggleTaskAssignee,
@@ -98,7 +99,15 @@ export function TaskDetailPanel() {
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => duplicateTask(task.id)}
+            onClick={async () => {
+              const ok = await requestConfirm({
+                title: 'Duplikasi task?',
+                message: `Salinan baru dari "${task.title}" akan dibuat dan langsung dibuka untuk diedit.`,
+                confirmLabel: 'Duplikasi',
+                tone: 'primary',
+              });
+              if (ok) duplicateTask(task.id);
+            }}
             aria-label="Duplicate task"
             title="Duplicate task"
             className="w-8 h-8 rounded-full inline-flex items-center justify-center transition-colors hover:bg-[var(--bg-surface-subtle)] cursor-pointer"
@@ -118,7 +127,15 @@ export function TaskDetailPanel() {
           </button>
           <button
             type="button"
-            onClick={() => deleteTask(task.id)}
+            onClick={async () => {
+              const ok = await requestConfirm({
+                title: 'Hapus task ini?',
+                message: `Task "${task.title}" akan dihapus dari proyek ${project.name}.`,
+                confirmLabel: 'Hapus task',
+                tone: 'danger',
+              });
+              if (ok) deleteTask(task.id);
+            }}
             aria-label="Delete task"
             title="Delete task"
             className="w-8 h-8 rounded-full inline-flex items-center justify-center transition-colors hover:bg-[var(--danger-bg)] cursor-pointer"

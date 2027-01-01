@@ -128,3 +128,38 @@ begin
     alter publication supabase_realtime add table public.workspace_state;
   end if;
 end $$;
+
+-- 3. Private Storage Bucket for Project Docs (Excel, Word, PPT, PDF, Images)
+insert into storage.buckets (id, name, public)
+values ('project-docs', 'project-docs', false)
+on conflict (id) do nothing;
+
+-- Storage upsert requires SELECT + INSERT + UPDATE; delete requires DELETE
+drop policy if exists "project_docs_select_authenticated" on storage.objects;
+create policy "project_docs_select_authenticated"
+  on storage.objects
+  for select
+  to authenticated
+  using (bucket_id = 'project-docs');
+
+drop policy if exists "project_docs_insert_authenticated" on storage.objects;
+create policy "project_docs_insert_authenticated"
+  on storage.objects
+  for insert
+  to authenticated
+  with check (bucket_id = 'project-docs');
+
+drop policy if exists "project_docs_update_authenticated" on storage.objects;
+create policy "project_docs_update_authenticated"
+  on storage.objects
+  for update
+  to authenticated
+  using (bucket_id = 'project-docs')
+  with check (bucket_id = 'project-docs');
+
+drop policy if exists "project_docs_delete_authenticated" on storage.objects;
+create policy "project_docs_delete_authenticated"
+  on storage.objects
+  for delete
+  to authenticated
+  using (bucket_id = 'project-docs');

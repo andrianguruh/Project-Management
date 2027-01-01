@@ -1,11 +1,14 @@
+import { isSupabaseConfigured, supabase } from './supabase';
+
 /**
- * Tiny IndexedDB wrapper for storing uploaded document files.
- * File metadata lives in the app store; the binary content lives here
- * because localStorage is far too small for Excel/Word/PPT files.
+ * Document binary storage:
+ * - Primary: Supabase Storage private bucket `project-docs` (when configured & signed in)
+ * - Cache / Fallback: local browser IndexedDB (`pmd_docs_v1`)
  */
 
 const DB_NAME = 'pmd_docs_v1';
 const STORE = 'files';
+const STORAGE_BUCKET = 'project-docs';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -36,19 +39,62 @@ async function withStore<T>(
 }
 
 export async function saveDocBlob(id: string, blob: Blob): Promise<void> {
-  await withStore('readwrite', (s) => s.put(blob, id));
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .upload(id, blob, {
+        upsert: true,
+        contentType: blob.type || 'application/octet-stream',
+      });
+    if (error) {
+      console.warn('[Supabase Storage] upload failed, falling back to local IndexedDB:', error.message);
+    }
+  }
+
+  try {
+    await withStore('readwrite', (s) => s.put(blob, id));
+  } catch {
+    // ignore local cache quota errors if remote upload succeeded
+  }
 }
 
 export async function loadDocBlob(id: string): Promise<Blob | undefined> {
-  const result = await withStore<Blob | undefined>('readonly', (s) => s.get(id));
-  return result ?? undefined;
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .download(id);
+    if (!error && data) {
+      // Cache locally for faster subsequent previews
+      try {
+        await withStore('readwrite', (s) => s.put(data, id));
+      } catch {
+        // ignore cache error
+      }
+      return data;
+    }
+  }
+
+  try {
+    const result = await withStore<Blob | undefined>('readonly', (s) => s.get(id));
+    return result ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function deleteDocBlob(id: string): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      await supabase.storage.from(STORAGE_BUCKET).remove([id]);
+    } catch {
+      // best effort remote cleanup
+    }
+  }
+
   try {
     await withStore('readwrite', (s) => s.delete(id));
   } catch {
-    // best effort cleanup
+    // best effort local cleanup
   }
 }
 

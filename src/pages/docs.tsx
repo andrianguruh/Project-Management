@@ -36,6 +36,7 @@ export function DocsPage() {
     navigate,
     addProjectDocument,
     removeProjectDocument,
+    requestConfirm,
   } = useStore();
 
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
@@ -113,6 +114,14 @@ export function DocsPage() {
     }
 
     setErrorMsg(null);
+    const ok = await requestConfirm({
+      title: 'Unggah dokumen?',
+      message: `File "${file.name}" (${formatBytes(file.size)}) akan disimpan ke proyek ${project.name}.`,
+      confirmLabel: 'Unggah',
+      tone: 'primary',
+    });
+    if (!ok) return;
+
     setUploadingTypeId(docTypeId);
     try {
       const id = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -507,7 +516,15 @@ export function DocsPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => removeProjectDocument(uploaded.id)}
+                              onClick={async () => {
+                                const ok = await requestConfirm({
+                                  title: 'Hapus dokumen ini?',
+                                  message: `File "${uploaded.fileName}" akan dihapus dari proyek ${project.name}.`,
+                                  confirmLabel: 'Hapus dokumen',
+                                  tone: 'danger',
+                                });
+                                if (ok) removeProjectDocument(uploaded.id);
+                              }}
                               aria-label={`Delete ${uploaded.fileName}`}
                               title="Delete"
                               style={{

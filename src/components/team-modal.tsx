@@ -26,6 +26,7 @@ export function TeamModal() {
     setTeamModalOpen,
     savePerson,
     removePerson,
+    requestConfirm,
   } = useStore();
 
   // Add New Member state
@@ -68,8 +69,15 @@ export function TeamModal() {
     }
   }, [isTeamModalOpen, teamModalEditPersonId, people]);
 
-  const commitEdit = (personId: string) => {
+  const commitEdit = async (personId: string) => {
     if (!editName.trim() || !editRole.trim()) return;
+    const ok = await requestConfirm({
+      title: 'Simpan perubahan member?',
+      message: `Data member "${editName.trim()}" (${editRole.trim()}) akan diperbarui.`,
+      confirmLabel: 'Simpan',
+      tone: 'primary',
+    });
+    if (!ok) return;
     savePerson({
       id: personId,
       name: editName.trim(),
@@ -290,7 +298,15 @@ export function TeamModal() {
                   {people.length > 1 && (
                     <button
                       type="button"
-                      onClick={() => removePerson(person.id)}
+                      onClick={async () => {
+                        const ok = await requestConfirm({
+                          title: 'Hapus member ini?',
+                          message: `Member "${person.name}" akan dihapus dari daftar tim.`,
+                          confirmLabel: 'Hapus member',
+                          tone: 'danger',
+                        });
+                        if (ok) removePerson(person.id);
+                      }}
                       aria-label={`Remove ${person.name}`}
                       title="Delete member"
                       className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:bg-[var(--danger-bg)] cursor-pointer"
@@ -307,9 +323,16 @@ export function TeamModal() {
 
         {/* Add New Studio Member Form */}
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             if (!name.trim() || !role.trim()) return;
+            const ok = await requestConfirm({
+              title: 'Tambah member baru?',
+              message: `Member "${name.trim()}" (${role.trim()}) akan ditambahkan ke tim.`,
+              confirmLabel: 'Tambah member',
+              tone: 'primary',
+            });
+            if (!ok) return;
             const swatch = AVATAR_SWATCHES[swatchIdx % AVATAR_SWATCHES.length];
             savePerson({
               name,

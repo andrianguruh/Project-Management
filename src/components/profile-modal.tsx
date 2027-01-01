@@ -53,6 +53,7 @@ export function ProfileModal() {
     closeProfileModal,
     savePerson,
     removePerson,
+    requestConfirm,
   } = useStore();
 
   const targetPerson = people.find((p) => p.id === profileModalPersonId) ?? null;
@@ -115,9 +116,16 @@ export function ProfileModal() {
     >
       {targetPerson && canEdit && (
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             if (!name.trim() || !email.trim()) return;
+            const ok = await requestConfirm({
+              title: 'Simpan perubahan profil?',
+              message: `Profil "${name.trim()}" (${email.trim()}) akan diperbarui.`,
+              confirmLabel: 'Simpan profil',
+              tone: 'primary',
+            });
+            if (!ok) return;
             savePerson({
               id: targetPerson.id,
               name: name.trim(),
@@ -395,9 +403,17 @@ export function ProfileModal() {
             {isAdmin && !isSelf && people.length > 1 ? (
               <button
                 type="button"
-                onClick={() => {
-                  removePerson(targetPerson.id);
-                  closeProfileModal();
+                onClick={async () => {
+                  const ok = await requestConfirm({
+                    title: 'Hapus user ini?',
+                    message: `Akun profil "${targetPerson.name}" akan dihapus permanen dari daftar tim.`,
+                    confirmLabel: 'Hapus user',
+                    tone: 'danger',
+                  });
+                  if (ok) {
+                    removePerson(targetPerson.id);
+                    closeProfileModal();
+                  }
                 }}
                 style={{
                   backgroundColor: 'var(--danger-bg)',

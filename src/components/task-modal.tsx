@@ -40,6 +40,7 @@ export function TaskModal() {
     saveTask,
     duplicateTask,
     deleteTask,
+    requestConfirm,
   } = useStore();
 
   const editing = taskModalState.task;
@@ -189,9 +190,18 @@ export function TaskModal() {
     >
       <form
         ref={dropdownContainerRef}
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!title.trim() || !selectedProject || !selectedOwner) return;
+          const ok = await requestConfirm({
+            title: editing ? 'Simpan perubahan task?' : 'Buat task baru?',
+            message: editing
+              ? `Perubahan pada task "${title.trim()}" akan disimpan.`
+              : `Task baru "${title.trim()}" akan ditambahkan ke proyek ${selectedProject.name}.`,
+            confirmLabel: editing ? 'Simpan perubahan' : 'Buat task',
+            tone: 'primary',
+          });
+          if (!ok) return;
           saveTask({
             id: editing?.id,
             title,
@@ -883,7 +893,15 @@ export function TaskModal() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => deleteTask(editing.id)}
+                onClick={async () => {
+                  const ok = await requestConfirm({
+                    title: 'Hapus task ini?',
+                    message: `Task "${editing.title}" akan dihapus secara permanen.`,
+                    confirmLabel: 'Hapus task',
+                    tone: 'danger',
+                  });
+                  if (ok) deleteTask(editing.id);
+                }}
                 style={{
                   backgroundColor: 'var(--danger-bg)',
                   color: 'var(--danger-text)',
@@ -895,7 +913,15 @@ export function TaskModal() {
               </button>
               <button
                 type="button"
-                onClick={() => duplicateTask(editing.id)}
+                onClick={async () => {
+                  const ok = await requestConfirm({
+                    title: 'Duplikasi task?',
+                    message: `Salinan baru dari "${editing.title}" akan dibuat untuk langsung diedit.`,
+                    confirmLabel: 'Duplikasi',
+                    tone: 'primary',
+                  });
+                  if (ok) duplicateTask(editing.id);
+                }}
                 style={{
                   backgroundColor: 'var(--bg-surface-subtle)',
                   border: '1px solid var(--border-subtle)',

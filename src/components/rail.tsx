@@ -21,6 +21,7 @@ import { canAccessMenu, type SidebarMenuId } from '../lib/permissions';
 import { useStore } from '../lib/store';
 import type { PageName } from '../lib/types';
 import { Avatar, BrandLogo, ProjectDot } from './shared';
+import { NavTooltip } from './nav-tooltip';
 
 const RAIL_WIDTH_KEY = 'pmd_rail_width_v1';
 const RAIL_COLLAPSED_KEY = 'pmd_rail_collapsed_v1';
@@ -32,13 +33,39 @@ const COLLAPSED_WIDTH = 76;
 const NAV_ITEMS: {
   id: PageName;
   label: string;
+  description: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'timeline', label: 'Timeline', icon: CalendarRange },
-  { id: 'projects', label: 'Projects', icon: FolderKanban },
-  { id: 'tasks', label: 'Tasks', icon: ListChecks },
-  { id: 'team', label: 'Team', icon: Users },
-  { id: 'settings', label: 'Settings', icon: Settings },
+  {
+    id: 'timeline',
+    label: 'Timeline',
+    description: 'Jadwal proyek, kalender tugas & beban mingguan tim',
+    icon: CalendarRange,
+  },
+  {
+    id: 'projects',
+    label: 'Projects',
+    description: 'Daftar proyek aktif, progres, klien & anggota tim',
+    icon: FolderKanban,
+  },
+  {
+    id: 'tasks',
+    label: 'Tasks',
+    description: 'Kelola tugas dalam tampilan List & papan Kanban',
+    icon: ListChecks,
+  },
+  {
+    id: 'team',
+    label: 'Team',
+    description: 'Kapasitas harian, heatmap beban kerja & profil tim',
+    icon: Users,
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    description: 'Pengaturan workspace, akun user & hak akses role',
+    icon: Settings,
+  },
 ];
 
 function RailContent({
@@ -188,61 +215,67 @@ function RailContent({
             canAccessMenu(currentUser, 'docs', rolePermissions);
           return (
             <React.Fragment key={item.id}>
-              <button
-                type="button"
-                title={collapsed ? item.label : undefined}
-                aria-label={collapsed ? item.label : undefined}
-                onClick={() => {
-                  navigate(item.id);
-                  onCloseMobile?.();
-                }}
-                aria-current={isActive ? 'page' : undefined}
-                style={
-                  isActive
-                    ? {
-                        backgroundColor: 'var(--bg-pill-active)',
-                        color: 'var(--text-pill-active)',
-                      }
-                    : {
-                        color: 'var(--text-secondary)',
-                      }
-                }
-                className={`w-full flex items-center rounded-full text-[14px] font-semibold transition-colors cursor-pointer ${
-                  collapsed
-                    ? 'justify-center h-10 px-0'
-                    : 'gap-3 px-4 py-2.5'
-                } ${
-                  isActive
-                    ? 'shadow-xs'
-                    : 'hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <Icon className="w-[17px] h-[17px] shrink-0" />
-                {!collapsed && <span>{item.label}</span>}
-              </button>
+              <NavTooltip title={item.label} description={item.description}>
+                <button
+                  type="button"
+                  aria-label={item.label}
+                  onClick={() => {
+                    navigate(item.id);
+                    onCloseMobile?.();
+                  }}
+                  aria-current={isActive ? 'page' : undefined}
+                  style={
+                    isActive
+                      ? {
+                          backgroundColor: 'var(--bg-pill-active)',
+                          color: 'var(--text-pill-active)',
+                        }
+                      : {
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                  className={`w-full flex items-center rounded-full text-[14px] font-semibold transition-colors cursor-pointer ${
+                    collapsed
+                      ? 'justify-center h-10 px-0'
+                      : 'gap-3 px-4 py-2.5'
+                  } ${
+                    isActive
+                      ? 'shadow-xs'
+                      : 'hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className="w-[17px] h-[17px] shrink-0" />
+                  {!collapsed && <span>{item.label}</span>}
+                </button>
+              </NavTooltip>
 
               {/* Docs submenu nested under Projects */}
               {showDocsSubmenu && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigate('docs', route.projectId ?? projects[0]?.id);
-                    onCloseMobile?.();
-                  }}
-                  aria-current={route.page === 'docs' ? 'page' : undefined}
-                  style={
-                    route.page === 'docs'
-                      ? {
-                          backgroundColor: 'var(--bg-rail-hover)',
-                          color: 'var(--text-primary)',
-                        }
-                      : { color: 'var(--text-secondary)' }
-                  }
-                  className="w-full flex items-center gap-2.5 pl-11 pr-4 py-1.5 rounded-full text-[13px] font-semibold transition-colors hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                <NavTooltip
+                  title="Docs"
+                  description="Upload & kelola dokumen proyek (Brief, SOW, PRD, UAT, dll.)"
                 >
-                  <FileText className="w-3.5 h-3.5 shrink-0" />
-                  <span>Docs</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigate('docs', route.projectId ?? projects[0]?.id);
+                      onCloseMobile?.();
+                    }}
+                    aria-current={route.page === 'docs' ? 'page' : undefined}
+                    style={
+                      route.page === 'docs'
+                        ? {
+                            backgroundColor: 'var(--bg-rail-hover)',
+                            color: 'var(--text-primary)',
+                          }
+                        : { color: 'var(--text-secondary)' }
+                    }
+                    className="w-full flex items-center gap-2.5 pl-11 pr-4 py-1.5 rounded-full text-[13px] font-semibold transition-colors hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5 shrink-0" />
+                    <span>Docs</span>
+                  </button>
+                </NavTooltip>
               )}
             </React.Fragment>
           );

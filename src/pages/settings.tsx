@@ -38,6 +38,7 @@ export function SettingsPage() {
     exportWorkspaceJson,
     importWorkspaceJson,
     resetDemoData,
+    requestConfirm,
   } = useStore();
 
   const distinctRoles = useMemo(() => {
@@ -90,9 +91,16 @@ export function SettingsPage() {
         >
           <h2 className="text-[17px] font-extrabold tracking-tight">Workspace</h2>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!studioName.trim()) return;
+              const ok = await requestConfirm({
+                title: 'Simpan pengaturan workspace?',
+                message: `Nama workspace "${studioName.trim()}" dan kapasitas default ${defaultHours} Hr/hari akan disimpan.`,
+                confirmLabel: 'Simpan',
+                tone: 'primary',
+              });
+              if (!ok) return;
               updateWorkspace({
                 name: studioName.trim(),
                 defaultHoursPerDay: defaultHours,
@@ -360,7 +368,15 @@ export function SettingsPage() {
 
             <button
               type="button"
-              onClick={resetDemoData}
+              onClick={async () => {
+                const ok = await requestConfirm({
+                  title: 'Reset semua data demo?',
+                  message: 'Seluruh perubahan proyek, task, dan member akan dikembalikan ke data awal.',
+                  confirmLabel: 'Reset data',
+                  tone: 'danger',
+                });
+                if (ok) resetDemoData();
+              }}
               style={{
                 backgroundColor: 'var(--danger-bg)',
                 color: 'var(--danger-text)',
@@ -474,7 +490,15 @@ export function SettingsPage() {
           </div>
           <button
             type="button"
-            onClick={resetRolePermissions}
+            onClick={async () => {
+            const ok = await requestConfirm({
+              title: 'Reset role permissions?',
+              message: 'Semua pengaturan akses menu sidebar per role akan dikembalikan ke default.',
+              confirmLabel: 'Reset default',
+              tone: 'danger',
+            });
+            if (ok) resetRolePermissions();
+          }}
             style={{
               backgroundColor: 'var(--bg-surface-subtle)',
               border: '1px solid var(--border-subtle)',

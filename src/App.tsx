@@ -1,4 +1,5 @@
 import { CommandPalette } from './components/command-palette';
+import { ConfirmDialog } from './components/confirm-dialog';
 import { ProfileModal } from './components/profile-modal';
 import { ProjectModal } from './components/project-modal';
 import { NavigationRail } from './components/rail';
@@ -104,6 +105,7 @@ function WorkspaceShell() {
       <ProfileModal />
       <CommandPalette />
       <UndoToastBanner />
+      <ConfirmDialog />
     </div>
   );
 }

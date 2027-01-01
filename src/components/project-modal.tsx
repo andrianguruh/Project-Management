@@ -31,6 +31,7 @@ export function ProjectModal() {
     saveProject,
     deleteProject,
     setTeamModalOpen,
+    requestConfirm,
   } = useStore();
 
   const editing = projectModalState.project;
@@ -92,9 +93,18 @@ export function ProjectModal() {
       maxWidthClass="max-w-[540px]"
     >
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!name.trim() || !client.trim()) return;
+          const ok = await requestConfirm({
+            title: editing ? 'Simpan perubahan proyek?' : 'Buat proyek baru?',
+            message: editing
+              ? `Perubahan pada proyek "${name.trim()}" akan disimpan.`
+              : `Proyek baru "${name.trim()}" (${client.trim()}) akan ditambahkan.`,
+            confirmLabel: editing ? 'Simpan perubahan' : 'Buat proyek',
+            tone: 'primary',
+          });
+          if (!ok) return;
           saveProject({
             id: editing?.id,
             name,
@@ -365,7 +375,15 @@ export function ProjectModal() {
           {editing && projects.length > 1 ? (
             <button
               type="button"
-              onClick={() => deleteProject(editing.id)}
+              onClick={async () => {
+                const ok = await requestConfirm({
+                  title: 'Hapus proyek ini?',
+                  message: `Proyek "${editing.name}" beserta seluruh task di dalamnya akan dihapus.`,
+                  confirmLabel: 'Hapus proyek',
+                  tone: 'danger',
+                });
+                if (ok) deleteProject(editing.id);
+              }}
               style={{
                 backgroundColor: 'var(--danger-bg)',
                 color: 'var(--danger-text)',
