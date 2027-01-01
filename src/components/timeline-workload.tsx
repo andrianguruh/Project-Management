@@ -62,29 +62,49 @@ export function MemberWeeklyLoadMatrix({
   windowStartIso,
   weeksCount,
   ownerFilter,
+  allowedPersonIds,
+  projectIdFilter,
+  heading,
 }: {
   windowStartIso: string;
   weeksCount: number;
   ownerFilter: string | 'all';
+  allowedPersonIds?: string[];
+  projectIdFilter?: string;
+  heading?: string;
 }) {
   const { today, people, projects, tasks, openTaskPanel } = useStore();
 
   const visiblePeople = useMemo(() => {
-    if (ownerFilter === 'all') return people;
-    return people.filter((p) => p.id === ownerFilter);
-  }, [people, ownerFilter]);
+    const base =
+      allowedPersonIds && allowedPersonIds.length > 0
+        ? people.filter((p) => allowedPersonIds.includes(p.id))
+        : people;
+    if (ownerFilter === 'all') return base;
+    return base.filter((p) => p.id === ownerFilter);
+  }, [people, ownerFilter, allowedPersonIds]);
+
+  const scopedProjects = useMemo(
+    () => (projectIdFilter ? projects.filter((p) => p.id === projectIdFilter) : projects),
+    [projects, projectIdFilter]
+  );
+
+  const scopedTasks = useMemo(
+    () => (projectIdFilter ? tasks.filter((t) => t.projectId === projectIdFilter) : tasks),
+    [tasks, projectIdFilter]
+  );
 
   const matrix = useMemo(
     () =>
       getMemberWeeklyTimelineMatrix(
         visiblePeople,
-        projects,
-        tasks,
+        scopedProjects,
+        scopedTasks,
         windowStartIso,
         weeksCount,
         today
       ),
-    [visiblePeople, projects, tasks, windowStartIso, weeksCount, today]
+    [visiblePeople, scopedProjects, scopedTasks, windowStartIso, weeksCount, today]
   );
 
   const [selectedCell, setSelectedCell] = useState<{
@@ -106,7 +126,7 @@ export function MemberWeeklyLoadMatrix({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h3 className="text-[15.5px] font-extrabold tracking-tight">
-            Member workload per week (Mon–Fri)
+            {heading ?? 'All Member Workload per week (Mon–Fri)'}
           </h3>
           <p className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
             Total booked hours vs weekly capacity for each member across the timeline. Click any cell to inspect its tasks.

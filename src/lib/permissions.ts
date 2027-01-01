@@ -3,7 +3,7 @@ import type { PageName, Person } from './types';
 export type SidebarMenuId = 'timeline' | 'projects' | 'docs' | 'tasks' | 'team' | 'settings';
 
 export const SIDEBAR_MENUS: { id: SidebarMenuId; label: string }[] = [
-  { id: 'timeline', label: 'Timeline' },
+  { id: 'timeline', label: 'Dashboard' },
   { id: 'projects', label: 'Projects' },
   { id: 'docs', label: 'Docs' },
   { id: 'tasks', label: 'Tasks' },

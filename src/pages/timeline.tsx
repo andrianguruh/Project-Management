@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { AlertTriangle, ArrowUpRight, Calendar, X } from 'lucide-react';
 import {
   getPerson5WorkdayHours,
@@ -19,6 +20,7 @@ import {
   getMondayOfWeek,
 } from '../lib/dates';
 import { useStore } from '../lib/store';
+import { useOrderedIds } from '../lib/use-ordered-ids';
 import { isActiveStatus } from '../lib/status';
 import { GanttTimeline } from '../components/gantt-timeline';
 import {
@@ -51,6 +53,7 @@ export function TimelinePage() {
   } = useStore();
 
   const [timelineMode, setTimelineMode] = useState<'both' | 'gantt' | 'load'>('both');
+  const kpiOrder = useOrderedIds('dashboard_kpis', ['open', 'workdays', 'ontrack']);
 
   const personWeeklyHoursMap = useMemo(() => {
     const m = new Map<string, { booked: number; capacity: number; isOver: boolean }>();
@@ -227,12 +230,23 @@ export function TimelinePage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* KPI 1: Open Tasks Hero Card */}
         <div
+          {...kpiOrder.getDragProps('open')}
+          style={{ order: kpiOrder.orderedIds.indexOf('open') }}
+          className={`lg:col-span-5 rounded-[22px] transition-all cursor-grab active:cursor-grabbing ${
+            kpiOrder.draggingId === 'open' ? 'opacity-55 scale-[0.98]' : ''
+          } ${kpiOrder.overId === 'open' && kpiOrder.draggingId !== 'open' ? 'ring-2 ring-[#639EFF] ring-offset-2' : ''}`}
+        >
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: 0, ease: [0.22, 1, 0.36, 1] }}
+          whileHover={{ y: -3, transition: { type: 'spring', stiffness: 420, damping: 28 } }}
           style={{
             backgroundColor: 'var(--bg-hero-card)',
             color: 'var(--text-hero-card)',
             boxShadow: 'var(--shadow-card)',
           }}
-          className="lg:col-span-5 p-5 rounded-[22px] flex flex-col justify-between gap-4"
+          className="h-full p-5 rounded-[22px] flex flex-col justify-between gap-4"
         >
           <div className="flex items-center justify-between">
             <span className="text-[13.5px] font-bold opacity-80">Open tasks</span>
@@ -302,16 +316,28 @@ export function TimelinePage() {
               <span>• {todoCount} to do</span>
             </div>
           </div>
+        </motion.div>
         </div>
 
         {/* KPI 2: Booked This Week / Next 5 Workdays */}
         <div
+          {...kpiOrder.getDragProps('workdays')}
+          style={{ order: kpiOrder.orderedIds.indexOf('workdays') }}
+          className={`lg:col-span-4 rounded-[22px] transition-all cursor-grab active:cursor-grabbing ${
+            kpiOrder.draggingId === 'workdays' ? 'opacity-55 scale-[0.98]' : ''
+          } ${kpiOrder.overId === 'workdays' && kpiOrder.draggingId !== 'workdays' ? 'ring-2 ring-[#639EFF] ring-offset-2' : ''}`}
+        >
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+          whileHover={{ y: -3, transition: { type: 'spring', stiffness: 420, damping: 28 } }}
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
             boxShadow: 'var(--shadow-card)',
           }}
-          className="lg:col-span-4 p-5 rounded-[22px] flex flex-col justify-between gap-3"
+          className="h-full p-5 rounded-[22px] flex flex-col justify-between gap-3"
         >
           <div className="flex items-center justify-between">
             <span className="text-[13.5px] font-bold" style={{ color: 'var(--text-secondary)' }}>
@@ -420,16 +446,28 @@ export function TimelinePage() {
               This week details ↓
             </a>
           </div>
+        </motion.div>
         </div>
 
         {/* KPI 3: Projects On Track */}
         <div
+          {...kpiOrder.getDragProps('ontrack')}
+          style={{ order: kpiOrder.orderedIds.indexOf('ontrack') }}
+          className={`lg:col-span-3 rounded-[22px] transition-all cursor-grab active:cursor-grabbing ${
+            kpiOrder.draggingId === 'ontrack' ? 'opacity-55 scale-[0.98]' : ''
+          } ${kpiOrder.overId === 'ontrack' && kpiOrder.draggingId !== 'ontrack' ? 'ring-2 ring-[#639EFF] ring-offset-2' : ''}`}
+        >
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+          whileHover={{ y: -3, transition: { type: 'spring', stiffness: 420, damping: 28 } }}
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
             boxShadow: 'var(--shadow-card)',
           }}
-          className="lg:col-span-3 p-5 rounded-[22px] flex flex-col justify-between gap-3"
+          className="h-full p-5 rounded-[22px] flex flex-col justify-between gap-3"
         >
           <div className="flex items-center justify-between">
             <span className="text-[13.5px] font-bold" style={{ color: 'var(--text-secondary)' }}>
@@ -499,6 +537,7 @@ export function TimelinePage() {
               ? `${lateProjects[0].project.name} has late work`
               : 'Every active project is on schedule'}
           </div>
+        </motion.div>
         </div>
       </div>
 
@@ -514,7 +553,7 @@ export function TimelinePage() {
         <div className="flex flex-col gap-3">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div>
-              <h2 className="text-[19px] font-extrabold tracking-tight">Timeline</h2>
+              <h2 className="text-[19px] font-extrabold tracking-tight">All Project Timeline</h2>
               <p className="text-[12.5px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                 {formatDateRange(windowStartIso, windowEndIso)} ·{' '}
                 {hasCustomRange

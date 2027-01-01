@@ -36,6 +36,7 @@ import {
 import { useStore } from '../lib/store';
 import { TASK_STATUS_LIST, TASK_STATUS_META } from '../lib/status';
 import type { Task, TaskStatus } from '../lib/types';
+import { NavTooltip } from '../components/nav-tooltip';
 import {
   Avatar,
   AvatarStack,
@@ -313,7 +314,7 @@ export function TasksPage() {
             }
             className="h-8 px-3.5 rounded-full text-[12.5px] font-bold transition-colors cursor-pointer"
           >
-            All projects
+            All clients
           </button>
 
           {projects.map((p) => {
@@ -322,6 +323,7 @@ export function TasksPage() {
               <button
                 key={p.id}
                 type="button"
+                title={p.name}
                 onClick={() =>
                   setTaskFilters((prev) => ({
                     ...prev,
@@ -343,7 +345,7 @@ export function TasksPage() {
                 className="h-8 px-3.5 rounded-full inline-flex items-center gap-2 text-[12.5px] font-bold transition-colors cursor-pointer"
               >
                 <ProjectDot color={p.color} size={8} />
-                <span>{p.name}</span>
+                <span>{p.client}</span>
               </button>
             );
           })}
@@ -534,7 +536,16 @@ export function TasksPage() {
                     Assignees
                   </th>
                   <th scope="col" className="pb-3 font-bold w-[20%]">
-                    Plan
+                    <div className="inline-flex">
+                      <NavTooltip
+                        title="Mini Timeline (Plan)"
+                        description="Garis hitam = Hari ini. Kiri garis = lewat / terlambat (merah). Kanan garis = akan datang."
+                      >
+                        <span className="cursor-help border-b border-dotted border-current">
+                          Plan
+                        </span>
+                      </NavTooltip>
+                    </div>
                   </th>
                   <th
                     scope="col"
@@ -723,30 +734,43 @@ export function TasksPage() {
 
                           {/* Plan Sparkline column */}
                           <td className="py-3 pr-4">
-                            <div
-                              className="relative h-2 w-full max-w-[140px] rounded-full"
-                              style={{ backgroundColor: 'var(--bg-surface-muted)' }}
+                            <NavTooltip
+                              title={
+                                isDone
+                                  ? 'Selesai (Done)'
+                                  : due.isLate
+                                    ? 'Lewat jadwal (kiri garis Hari Ini)'
+                                    : task.startDate === today
+                                      ? 'Berlangsung hari ini (tepat di garis)'
+                                      : 'Akan datang (kanan garis Hari Ini)'
+                              }
+                              description={`${formatShortDate(task.startDate)}${endIso !== task.startDate ? ` – ${formatShortDate(endIso)}` : ''} · Garis hitam = Hari Ini`}
                             >
-                              <span
-                                aria-hidden="true"
-                                style={{
-                                  left: `${sparkTodayPct}%`,
-                                  backgroundColor: 'var(--timeline-today-line)',
-                                }}
-                                className="absolute -top-1.5 -bottom-1.5 w-[1.5px] z-10"
-                              />
-                              <span
-                                style={{
-                                  left: `${clampedLeft}%`,
-                                  width: `${clampedWidth}%`,
-                                  backgroundColor:
-                                    due.isLate && !isDone
-                                      ? 'var(--danger-solid)'
-                                      : pVars.solid,
-                                }}
-                                className="absolute top-0 bottom-0 rounded-full"
-                              />
-                            </div>
+                              <div
+                                className="relative h-2 w-full max-w-[140px] rounded-full cursor-help"
+                                style={{ backgroundColor: 'var(--bg-surface-muted)' }}
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  style={{
+                                    left: `${sparkTodayPct}%`,
+                                    backgroundColor: 'var(--timeline-today-line)',
+                                  }}
+                                  className="absolute -top-1.5 -bottom-1.5 w-[1.5px] z-10"
+                                />
+                                <span
+                                  style={{
+                                    left: `${clampedLeft}%`,
+                                    width: `${clampedWidth}%`,
+                                    backgroundColor:
+                                      due.isLate && !isDone
+                                        ? 'var(--danger-solid)'
+                                        : pVars.solid,
+                                  }}
+                                  className="absolute top-0 bottom-0 rounded-full"
+                                />
+                              </div>
+                            </NavTooltip>
                           </td>
 
                           {/* Due column */}

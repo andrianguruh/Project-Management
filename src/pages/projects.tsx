@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { AlertTriangle, Calendar, Circle, Pencil, Plus } from 'lucide-react';
 import {
   getProjectColorVars,
@@ -12,6 +13,7 @@ import {
   formatRelativeDueBadge,
 } from '../lib/dates';
 import { useStore } from '../lib/store';
+import { useOrderedIds } from '../lib/use-ordered-ids';
 import { isActiveStatus } from '../lib/status';
 import {
   AvatarStack,
@@ -49,6 +51,14 @@ export function ProjectsPage() {
     if (filter === 'late') return !s.isOnTrack;
     return true;
   });
+
+  const projectCardOrder = useOrderedIds(
+    'projects_cards',
+    visibleStats.map((s) => s.project.id)
+  );
+  const orderedStats = projectCardOrder.orderedIds
+    .map((id) => visibleStats.find((s) => s.project.id === id))
+    .filter((s): s is NonNullable<typeof s> => Boolean(s));
 
   return (
     <div className="space-y-5">
@@ -118,10 +128,14 @@ export function ProjectsPage() {
         </div>
       </div>
 
-      {/* 2-Column Project Cards Grid */}
+      {/* 2-Column Project Cards Grid (Draggable Widgets) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {visibleStats.map((stat) => {
+        {orderedStats.map((stat, idx) => {
           const { project } = stat;
+          const isCardDragging = projectCardOrder.draggingId === project.id;
+          const isCardOver =
+            projectCardOrder.overId === project.id &&
+            projectCardOrder.draggingId !== project.id;
           const pVars = getProjectColorVars(project.color);
           const lead = peopleMap.get(project.leadId) ?? people[0];
           const assignedPeople = stat.assignedPeopleIds
@@ -137,14 +151,24 @@ export function ProjectsPage() {
           const previewTasks = stat.tasks.slice(0, 3);
 
           return (
-            <article
+            <div
               key={project.id}
+              {...projectCardOrder.getDragProps(project.id)}
+              className={`rounded-[24px] transition-all cursor-grab active:cursor-grabbing ${
+                isCardDragging ? 'opacity-55 scale-[0.98]' : ''
+              } ${isCardOver ? 'ring-2 ring-[#639EFF] ring-offset-2' : ''}`}
+            >
+            <motion.article
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }}
+              whileHover={{ y: -3, transition: { type: 'spring', stiffness: 420, damping: 28 } }}
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 border: '1px solid var(--border-subtle)',
                 boxShadow: 'var(--shadow-card)',
               }}
-              className="p-5 sm:p-6 rounded-[24px] flex flex-col justify-between gap-4"
+              className="p-5 sm:p-6 rounded-[24px] flex flex-col justify-between gap-4 h-full"
             >
               <div className="space-y-3.5">
                 {/* Top Badges */}
@@ -358,7 +382,8 @@ export function ProjectsPage() {
                   </button>
                 </div>
               </div>
-            </article>
+            </motion.article>
+            </div>
           );
         })}
       </div>

@@ -175,6 +175,58 @@ function loadInitialData(): PersistedData {
   };
 }
 
+function routeToPath(route: RouteState): string {
+  switch (route.page) {
+    case 'timeline':
+      return '/dashboard';
+    case 'projects':
+      return '/projects';
+    case 'project':
+      return route.projectId ? `/projects/${encodeURIComponent(route.projectId)}` : '/projects';
+    case 'docs':
+      return route.projectId ? `/docs/${encodeURIComponent(route.projectId)}` : '/docs';
+    case 'tasks':
+      return '/tasks';
+    case 'team':
+      return '/team';
+    case 'settings':
+      return '/settings';
+    default:
+      return '/dashboard';
+  }
+}
+
+function pathToRoute(pathname: string): RouteState {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/' || clean === '/dashboard' || clean === '/timeline') {
+    return { page: 'timeline' };
+  }
+  if (clean === '/projects') {
+    return { page: 'projects' };
+  }
+  if (clean.startsWith('/projects/')) {
+    const id = decodeURIComponent(clean.slice('/projects/'.length));
+    return id ? { page: 'project', projectId: id } : { page: 'projects' };
+  }
+  if (clean === '/docs') {
+    return { page: 'docs' };
+  }
+  if (clean.startsWith('/docs/')) {
+    const id = decodeURIComponent(clean.slice('/docs/'.length));
+    return id ? { page: 'docs', projectId: id } : { page: 'docs' };
+  }
+  if (clean === '/tasks') {
+    return { page: 'tasks' };
+  }
+  if (clean === '/team') {
+    return { page: 'team' };
+  }
+  if (clean === '/settings') {
+    return { page: 'settings' };
+  }
+  return { page: 'timeline' };
+}
+
 function resolveTheme(pref: ThemePreference): ResolvedTheme {
   if (pref === 'light' || pref === 'dark') return pref;
   if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: light)').matches) {
@@ -605,7 +657,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     data.notifications,
   ]);
 
-  const [route, setRoute] = useState<RouteState>({ page: 'timeline' });
+  const [route, setRoute] = useState<RouteState>(() => {
+    if (typeof window === 'undefined') return { page: 'timeline' };
+    return pathToRoute(window.location.pathname);
+  });
+
+  // Normalize root "/" to "/dashboard" and listen for browser Back/Forward
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.location.pathname === '/' || window.location.pathname === '/timeline') {
+      window.history.replaceState(null, '', '/dashboard');
+    }
+    const onPopState = () => {
+      setRoute(pathToRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [timelineSpanWeeks, setTimelineSpanWeeks] = useState<2 | 6>(6);
   const [timelineCustomRange, setTimelineCustomRange] = useState<{ from: string; to: string }>({
     from: '',
@@ -716,7 +784,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const navigate = useCallback((page: PageName, projectId?: string) => {
-    setRoute({ page, projectId });
+    const nextRoute: RouteState = { page, projectId };
+    setRoute(nextRoute);
+    if (typeof window !== 'undefined') {
+      const nextPath = routeToPath(nextRoute);
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState(null, '', nextPath);
+      }
+    }
     setMobileNavOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -724,6 +799,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const openTasksWithFilter = useCallback((patch: Partial<TaskFilterState>) => {
     setTaskFilters((prev) => ({ ...prev, ...patch }));
     setRoute({ page: 'tasks' });
+    if (typeof window !== 'undefined' && window.location.pathname !== '/tasks') {
+      window.history.pushState(null, '', '/tasks');
+    }
     setMobileNavOpen(false);
   }, []);
 
@@ -748,7 +826,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!currentUser) return;
     if (!canAccessPage(currentUser, route.page, rolePermissions)) {
-      setRoute({ page: getFirstAllowedPage(currentUser, rolePermissions) });
+      const fallback = getFirstAllowedPage(currentUser, rolePermissions);
+      setRoute({ page: fallback });
+      if (typeof window !== 'undefined') {
+        const nextPath = routeToPath({ page: fallback });
+        if (window.location.pathname !== nextPath) {
+          window.history.replaceState(null, '', nextPath);
+        }
+      }
     }
   }, [currentUser, route.page, rolePermissions]);
 

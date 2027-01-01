@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import { Pencil, UserPlus, X } from 'lucide-react';
 import {
   formatEffortDuration,
@@ -18,6 +19,7 @@ import {
 } from '../lib/dates';
 import { canManageOtherProfiles } from '../lib/permissions';
 import { useStore } from '../lib/store';
+import { useOrderedIds } from '../lib/use-ordered-ids';
 import { Avatar, ProjectDot } from '../components/shared';
 import { NavTooltip } from '../components/nav-tooltip';
 
@@ -95,6 +97,14 @@ export function TeamPage() {
         return { bg: 'var(--heat-4-bg)', fg: 'var(--heat-4-text)' };
     }
   };
+
+  const teamCardOrder = useOrderedIds(
+    'team_cards',
+    people.map((p) => p.id)
+  );
+  const orderedPeople = teamCardOrder.orderedIds
+    .map((id) => people.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
   return (
     <div className="space-y-5">
@@ -436,23 +446,36 @@ export function TeamPage() {
         )}
       </section>
 
-      {/* Bottom 3-Column Team Member Cards */}
+      {/* Bottom 3-Column Team Member Cards (Draggable Widgets) */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {people.map((person) => {
+        {orderedPeople.map((person, idx) => {
           const weekStat = getPerson5WorkdayHours(person, tasks, today);
           const openPersonTasks = tasks.filter(
             (t) => isPersonAssignedToTask(t, person.id) && t.status !== 'done'
           );
+          const isCardDragging = teamCardOrder.draggingId === person.id;
+          const isCardOver =
+            teamCardOrder.overId === person.id && teamCardOrder.draggingId !== person.id;
 
           return (
-            <article
+            <div
               key={person.id}
+              {...teamCardOrder.getDragProps(person.id)}
+              className={`rounded-[22px] transition-all cursor-grab active:cursor-grabbing ${
+                isCardDragging ? 'opacity-55 scale-[0.98]' : ''
+              } ${isCardOver ? 'ring-2 ring-[#639EFF] ring-offset-2' : ''}`}
+            >
+            <motion.article
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.28, delay: Math.min(idx * 0.035, 0.35), ease: [0.22, 1, 0.36, 1] }}
+              whileHover={{ y: -2, transition: { type: 'spring', stiffness: 420, damping: 28 } }}
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 border: '1px solid var(--border-subtle)',
                 boxShadow: 'var(--shadow-card)',
               }}
-              className="p-5 rounded-[22px] space-y-4"
+              className="p-5 rounded-[22px] space-y-4 h-full"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
@@ -505,7 +528,7 @@ export function TeamPage() {
                   {openPersonTasks.length} open {openPersonTasks.length === 1 ? 'task' : 'tasks'}
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
+                <div className="space-y-1.5">
                   {openPersonTasks.length === 0 ? (
                     <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                       Clear schedule
@@ -518,21 +541,30 @@ export function TeamPage() {
                           key={t.id}
                           type="button"
                           onClick={() => openTaskPanel(t.id)}
+                          title={`${proj.client} · ${t.title}`}
                           style={{
                             backgroundColor: 'var(--bg-surface-subtle)',
                             border: '1px solid var(--border-subtle)',
                           }}
-                          className="h-7 px-2.5 rounded-full inline-flex items-center gap-1.5 text-[12px] font-bold hover:border-[var(--border-strong)] cursor-pointer"
+                          className="w-full h-8 px-3 rounded-full flex items-center gap-1.5 text-[12px] font-bold hover:border-[var(--border-strong)] text-left cursor-pointer"
                         >
                           <ProjectDot color={proj.color} size={7} />
-                          <span className="truncate max-w-[150px]">{t.title}</span>
+                          <span
+                            className="shrink-0 font-extrabold"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            {proj.client}
+                          </span>
+                          <span className="opacity-40 shrink-0">·</span>
+                          <span className="truncate min-w-0">{t.title}</span>
                         </button>
                       );
                     })
                   )}
                 </div>
               </div>
-            </article>
+            </motion.article>
+            </div>
           );
         })}
       </div>

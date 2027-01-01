@@ -1,3 +1,6 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import gsap from 'gsap';
+import Lenis from 'lenis';
 import { CommandPalette } from './components/command-palette';
 import { ConfirmDialog } from './components/confirm-dialog';
 import { ProfileModal } from './components/profile-modal';
@@ -35,6 +38,44 @@ function ProtectedRoute({
 
 function WorkspaceShell() {
   const { isSignedIn, authLoading, route } = useStore();
+  const pageContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Initialize Lenis smooth scroll synced with GSAP ticker
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const lenis = new Lenis({
+      duration: 1.05,
+      smoothWheel: true,
+      prevent: (node) => Boolean(node.closest('dialog, [data-lenis-prevent]')),
+    });
+
+    const onTick = (time: number) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(onTick);
+    gsap.ticker.lagSmoothing(0);
+
+    return () => {
+      gsap.ticker.remove(onTick);
+      lenis.destroy();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = pageContainerRef.current;
+    if (!el) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        el,
+        { opacity: 0, y: 12 },
+        { opacity: 1, y: 0, duration: 0.32, ease: 'power3.out', clearProps: 'transform,opacity' }
+      );
+    }, el);
+
+    return () => ctx.revert();
+  }, [route.page, route.projectId]);
 
   if (authLoading) {
     return (
@@ -59,41 +100,43 @@ function WorkspaceShell() {
         <TopBar />
 
         <main className="flex-1 px-4 sm:px-7 pt-4 pb-12 max-w-[1440px] w-full mx-auto">
-          {route.page === 'timeline' && (
-            <ProtectedRoute page="timeline">
-              <TimelinePage />
-            </ProtectedRoute>
-          )}
-          {route.page === 'projects' && (
-            <ProtectedRoute page="projects">
-              <ProjectsPage />
-            </ProtectedRoute>
-          )}
-          {route.page === 'project' && (
-            <ProtectedRoute page="project">
-              <ProjectDetailPage />
-            </ProtectedRoute>
-          )}
-          {route.page === 'docs' && (
-            <ProtectedRoute page="docs">
-              <DocsPage />
-            </ProtectedRoute>
-          )}
-          {route.page === 'tasks' && (
-            <ProtectedRoute page="tasks">
-              <TasksPage />
-            </ProtectedRoute>
-          )}
-          {route.page === 'team' && (
-            <ProtectedRoute page="team">
-              <TeamPage />
-            </ProtectedRoute>
-          )}
-          {route.page === 'settings' && (
-            <ProtectedRoute page="settings">
-              <SettingsPage />
-            </ProtectedRoute>
-          )}
+          <div ref={pageContainerRef} key={`${route.page}-${route.projectId ?? ''}`}>
+            {route.page === 'timeline' && (
+              <ProtectedRoute page="timeline">
+                <TimelinePage />
+              </ProtectedRoute>
+            )}
+            {route.page === 'projects' && (
+              <ProtectedRoute page="projects">
+                <ProjectsPage />
+              </ProtectedRoute>
+            )}
+            {route.page === 'project' && (
+              <ProtectedRoute page="project">
+                <ProjectDetailPage />
+              </ProtectedRoute>
+            )}
+            {route.page === 'docs' && (
+              <ProtectedRoute page="docs">
+                <DocsPage />
+              </ProtectedRoute>
+            )}
+            {route.page === 'tasks' && (
+              <ProtectedRoute page="tasks">
+                <TasksPage />
+              </ProtectedRoute>
+            )}
+            {route.page === 'team' && (
+              <ProtectedRoute page="team">
+                <TeamPage />
+              </ProtectedRoute>
+            )}
+            {route.page === 'settings' && (
+              <ProtectedRoute page="settings">
+                <SettingsPage />
+              </ProtectedRoute>
+            )}
+          </div>
         </main>
       </div>
 

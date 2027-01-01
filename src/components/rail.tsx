@@ -1,7 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { motion } from 'motion/react';
 import {
   CalendarRange,
   Check,
+  ChevronDown,
   ChevronsUpDown,
   FileText,
   FolderKanban,
@@ -19,6 +22,7 @@ import { getNextToShipProject, getProjectStats } from '../lib/capacity';
 import { formatShortDate } from '../lib/dates';
 import { canAccessMenu, type SidebarMenuId } from '../lib/permissions';
 import { useStore } from '../lib/store';
+import { useOrderedIds } from '../lib/use-ordered-ids';
 import type { PageName } from '../lib/types';
 import { Avatar, BrandLogo, ProjectDot } from './shared';
 import { NavTooltip } from './nav-tooltip';
@@ -38,8 +42,8 @@ const NAV_ITEMS: {
 }[] = [
   {
     id: 'timeline',
-    label: 'Timeline',
-    description: 'Jadwal proyek, kalender tugas & beban mingguan tim',
+    label: 'Dashboard',
+    description: 'Ringkasan proyek, jadwal kalender tugas & beban mingguan tim',
     icon: CalendarRange,
   },
   {
@@ -94,7 +98,30 @@ function RailContent({
   } = useStore();
 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [projectsDropdownOpen, setProjectsDropdownOpen] = useState(route.page === 'docs');
+  const [hoveredNavId, setHoveredNavId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const docsDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const el = docsDropdownRef.current;
+    if (!el || !projectsDropdownOpen) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        el,
+        { opacity: 0, y: -6 },
+        { opacity: 1, y: 0, duration: 0.22, ease: 'power2.out', clearProps: 'transform,opacity' }
+      );
+    }, el);
+    return () => ctx.revert();
+  }, [projectsDropdownOpen]);
+
+  useEffect(() => {
+    if (route.page === 'docs') {
+      setProjectsDropdownOpen(true);
+    }
+  }, [route.page]);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -106,6 +133,25 @@ function RailContent({
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
   }, [userMenuOpen]);
+
+  const allowedNavItems = NAV_ITEMS.filter((item) =>
+    canAccessMenu(currentUser, item.id as SidebarMenuId, rolePermissions)
+  );
+  const navOrder = useOrderedIds(
+    'sidebar_nav',
+    allowedNavItems.map((i) => i.id)
+  );
+  const orderedNavItems = navOrder.orderedIds
+    .map((id) => allowedNavItems.find((i) => i.id === id))
+    .filter((i): i is NonNullable<typeof i> => Boolean(i));
+
+  const projectOrder = useOrderedIds(
+    'sidebar_projects',
+    projects.map((p) => p.id)
+  );
+  const orderedProjects = projectOrder.orderedIds
+    .map((id) => projects.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
   const nextShip = getNextToShipProject(projects, tasks, today);
 
@@ -200,84 +246,160 @@ function RailContent({
         </div>
       )}
 
-      {/* Main Navigation */}
+      {/* Main Navigation (Draggable) */}
       <nav aria-label="Main navigation" className="space-y-1 w-full">
-        {NAV_ITEMS.filter((item) =>
-          canAccessMenu(currentUser, item.id as SidebarMenuId, rolePermissions)
-        ).map((item) => {
+        {orderedNavItems.map((item) => {
           const Icon = item.icon;
+          const isProjectsItem = item.id === 'projects';
           const isActive =
             route.page === item.id ||
-            (item.id === 'projects' && (route.page === 'project' || route.page === 'docs'));
-          const showDocsSubmenu =
-            item.id === 'projects' &&
+            (isProjectsItem && route.page === 'project');
+          const hasDocsAccess =
+            isProjectsItem &&
             !collapsed &&
             canAccessMenu(currentUser, 'docs', rolePermissions);
+          const showDocsSubmenu = hasDocsAccess && projectsDropdownOpen;
+          const isNavDragging = navOrder.draggingId === item.id;
+          const isNavOver = navOrder.overId === item.id && navOrder.draggingId !== item.id;
           return (
-            <React.Fragment key={item.id}>
+            <div
+              key={item.id}
+              {...navOrder.getDragProps(item.id)}
+              className={`rounded-2xl transition-all ${
+                isNavDragging ? 'opacity-50 scale-[0.98]' : ''
+              } ${isNavOver ? 'ring-2 ring-[#639EFF]' : ''}`}
+            >
               <NavTooltip title={item.label} description={item.description}>
-                <button
-                  type="button"
-                  aria-label={item.label}
-                  onClick={() => {
-                    navigate(item.id);
-                    onCloseMobile?.();
-                  }}
-                  aria-current={isActive ? 'page' : undefined}
-                  style={
-                    isActive
-                      ? {
-                          backgroundColor: 'var(--bg-pill-active)',
-                          color: 'var(--text-pill-active)',
-                        }
-                      : {
-                          color: 'var(--text-secondary)',
-                        }
-                  }
-                  className={`w-full flex items-center rounded-full text-[14px] font-semibold transition-colors cursor-pointer ${
-                    collapsed
-                      ? 'justify-center h-10 px-0'
-                      : 'gap-3 px-4 py-2.5'
-                  } ${
-                    isActive
-                      ? 'shadow-xs'
-                      : 'hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Icon className="w-[17px] h-[17px] shrink-0" />
-                  {!collapsed && <span>{item.label}</span>}
-                </button>
-              </NavTooltip>
-
-              {/* Docs submenu nested under Projects */}
-              {showDocsSubmenu && (
-                <NavTooltip
-                  title="Docs"
-                  description="Upload & kelola dokumen proyek (Brief, SOW, PRD, UAT, dll.)"
-                >
-                  <button
+                <div className="relative flex items-center w-full">
+                  <motion.button
                     type="button"
+                    aria-label={item.label}
+                    onMouseEnter={() => setHoveredNavId(item.id)}
+                    onMouseLeave={() => setHoveredNavId(null)}
+                    whileHover={collapsed ? { scale: 1.05 } : { x: 2 }}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 32 }}
                     onClick={() => {
-                      navigate('docs', route.projectId ?? projects[0]?.id);
+                      navigate(item.id);
                       onCloseMobile?.();
                     }}
-                    aria-current={route.page === 'docs' ? 'page' : undefined}
+                    aria-current={isActive ? 'page' : undefined}
                     style={
-                      route.page === 'docs'
+                      isActive
                         ? {
-                            backgroundColor: 'var(--bg-rail-hover)',
-                            color: 'var(--text-primary)',
+                            backgroundColor: 'var(--bg-pill-active)',
+                            color: 'var(--text-pill-active)',
                           }
                         : { color: 'var(--text-secondary)' }
                     }
-                    className="w-full flex items-center gap-2.5 pl-11 pr-4 py-1.5 rounded-full text-[13px] font-semibold transition-colors hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                    className={`w-full flex items-center rounded-full text-[14px] font-semibold transition-colors duration-200 cursor-pointer ${
+                      collapsed
+                        ? 'justify-center h-10 px-0'
+                        : hasDocsAccess
+                          ? 'gap-3 pl-4 pr-10 py-2.5'
+                          : 'gap-3 px-4 py-2.5'
+                    } ${
+                      isActive
+                        ? 'shadow-xs'
+                        : 'hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)]'
+                    }`}
                   >
-                    <FileText className="w-3.5 h-3.5 shrink-0" />
-                    <span>Docs</span>
-                  </button>
-                </NavTooltip>
+                    <motion.span
+                      className="inline-flex shrink-0"
+                      animate={
+                        hoveredNavId === item.id
+                          ? item.id === 'settings'
+                            ? { rotate: 90, scale: 1.1 }
+                            : item.id === 'timeline'
+                              ? { scale: 1.16, rotate: -6 }
+                              : item.id === 'projects'
+                                ? { y: -1.5, scale: 1.14 }
+                                : item.id === 'tasks'
+                                  ? { scale: 1.16, rotate: 5 }
+                                  : { scale: 1.15, y: -1 }
+                          : { rotate: 0, scale: 1, y: 0 }
+                      }
+                      transition={{ type: 'spring', stiffness: 420, damping: 20 }}
+                    >
+                      <Icon className="w-[17px] h-[17px]" />
+                    </motion.span>
+                    {!collapsed && <span>{item.label}</span>}
+                  </motion.button>
+
+                  {hasDocsAccess && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setProjectsDropdownOpen((v) => !v);
+                      }}
+                      aria-label={projectsDropdownOpen ? 'Hide Docs submenu' : 'Show Docs submenu'}
+                      aria-expanded={projectsDropdownOpen}
+                      style={{
+                        color: isActive ? 'var(--text-pill-active)' : 'var(--text-secondary)',
+                      }}
+                      className="absolute right-2 w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                          projectsDropdownOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  )}
+                </div>
+              </NavTooltip>
+
+              {/* Docs submenu nested under Projects dropdown */}
+              {showDocsSubmenu && (
+                <div ref={docsDropdownRef} className="pl-5 pt-0.5">
+                  <NavTooltip
+                    title="Docs"
+                    description="Upload & kelola dokumen proyek (Brief, SOW, PRD, UAT, dll.)"
+                  >
+                    <motion.button
+                      type="button"
+                      onMouseEnter={() => setHoveredNavId('docs')}
+                      onMouseLeave={() => setHoveredNavId(null)}
+                      whileHover={{ x: 2 }}
+                      whileTap={{ scale: 0.98 }}
+                      transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+                      onClick={() => {
+                        navigate('docs', route.projectId ?? projects[0]?.id);
+                        onCloseMobile?.();
+                      }}
+                      aria-current={route.page === 'docs' ? 'page' : undefined}
+                      style={
+                        route.page === 'docs'
+                          ? {
+                              backgroundColor: 'var(--bg-pill-active)',
+                              color: 'var(--text-pill-active)',
+                            }
+                          : { color: 'var(--text-secondary)' }
+                      }
+                      className={`w-full flex items-center gap-2.5 px-4 py-2 rounded-full text-[13px] font-semibold transition-colors duration-200 cursor-pointer ${
+                        route.page === 'docs'
+                          ? 'shadow-xs'
+                          : 'hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <motion.span
+                        className="inline-flex shrink-0"
+                        animate={
+                          hoveredNavId === 'docs'
+                            ? { rotate: -8, scale: 1.15 }
+                            : { rotate: 0, scale: 1 }
+                        }
+                        transition={{ type: 'spring', stiffness: 420, damping: 20 }}
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                      </motion.span>
+                      <span>Docs</span>
+                    </motion.button>
+                  </NavTooltip>
+                </div>
               )}
-            </React.Fragment>
+            </div>
           );
         })}
       </nav>
@@ -302,14 +424,17 @@ function RailContent({
               <Plus className="w-4 h-4" />
             </button>
 
-            {projects.map((proj) => {
+            {orderedProjects.map((proj) => {
               const stats = getProjectStats(proj, tasks, today);
               const isSelected = route.page === 'project' && route.projectId === proj.id;
+              const isDragging = projectOrder.draggingId === proj.id;
+              const isOver = projectOrder.overId === proj.id && projectOrder.draggingId !== proj.id;
               return (
                 <button
                   key={proj.id}
                   type="button"
-                  title={`${proj.name}${stats.lateCount > 0 ? ` (${stats.lateCount} late)` : ''}`}
+                  {...projectOrder.getDragProps(proj.id)}
+                  title={`${proj.name}${stats.lateCount > 0 ? ` (${stats.lateCount} late)` : ''} · Drag to reorder`}
                   aria-label={proj.name}
                   onClick={() => navigate('project', proj.id)}
                   style={
@@ -320,7 +445,9 @@ function RailContent({
                         }
                       : undefined
                   }
-                  className="relative w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors hover:bg-[var(--bg-rail-hover)] cursor-pointer"
+                  className={`relative w-9 h-9 rounded-full inline-flex items-center justify-center transition-all hover:bg-[var(--bg-rail-hover)] cursor-grab active:cursor-grabbing ${
+                    isDragging ? 'opacity-50 scale-95' : ''
+                  } ${isOver ? 'ring-2 ring-[#639EFF]' : ''}`}
                 >
                   <ProjectDot color={proj.color} size={10} />
                   {stats.lateCount > 0 && (
@@ -358,15 +485,19 @@ function RailContent({
             </div>
 
             <div className="space-y-1">
-              {projects.map((proj) => {
+              {orderedProjects.map((proj) => {
                 const stats = getProjectStats(proj, tasks, today);
+                const isProjDragging = projectOrder.draggingId === proj.id;
+                const isProjOver =
+                  projectOrder.overId === proj.id && projectOrder.draggingId !== proj.id;
                 const isSelected =
                   route.page === 'project' && route.projectId === proj.id;
                 return (
                   <button
                     key={proj.id}
                     type="button"
-                    title={proj.name}
+                    {...projectOrder.getDragProps(proj.id)}
+                    title={`${proj.name} · Drag to reorder`}
                     onClick={() => {
                       navigate('project', proj.id);
                       onCloseMobile?.();
@@ -380,7 +511,9 @@ function RailContent({
                           }
                         : { color: 'var(--text-primary)' }
                     }
-                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-2xl text-[13px] font-semibold transition-colors hover:bg-[var(--bg-rail-hover)] text-left cursor-pointer"
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-2xl text-[13px] font-semibold transition-all hover:bg-[var(--bg-rail-hover)] text-left cursor-grab active:cursor-grabbing ${
+                      isProjDragging ? 'opacity-50 scale-[0.98]' : ''
+                    } ${isProjOver ? 'ring-2 ring-[#639EFF]' : ''}`}
                   >
                     <span className="flex items-start gap-2.5 min-w-0">
                       <span className="mt-1.5 shrink-0">

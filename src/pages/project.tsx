@@ -31,6 +31,7 @@ import {
   getNextWorkdays,
 } from '../lib/dates';
 import { useStore } from '../lib/store';
+import { useOrderedIds } from '../lib/use-ordered-ids';
 import { TASK_STATUS_META } from '../lib/status';
 import { GanttTimeline } from '../components/gantt-timeline';
 import { MemberWeeklyLoadMatrix } from '../components/timeline-workload';
@@ -64,6 +65,7 @@ export function ProjectDetailPage() {
 
   const [rosterOpen, setRosterOpen] = useState(false);
   const [timelineMode, setTimelineMode] = useState<'both' | 'gantt' | 'load'>('both');
+  const kpiOrder = useOrderedIds('project_detail_kpis', ['progress', 'booked', 'ships']);
 
   const project =
     projects.find((p) => p.id === route.projectId) ?? projects[0];
@@ -237,12 +239,16 @@ export function ProjectDetailPage() {
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
         {/* Card 1: Project Progress Hero */}
         <div
+          {...kpiOrder.getDragProps('progress')}
           style={{
+            order: kpiOrder.orderedIds.indexOf('progress'),
             backgroundColor: pVars.solid,
             color: pVars.barText,
             boxShadow: 'var(--shadow-card)',
           }}
-          className="md:col-span-5 p-5 rounded-[22px] flex flex-col justify-between gap-4"
+          className={`md:col-span-5 p-5 rounded-[22px] flex flex-col justify-between gap-4 cursor-grab active:cursor-grabbing transition-all ${
+            kpiOrder.draggingId === 'progress' ? 'opacity-55 scale-[0.98]' : ''
+          } ${kpiOrder.overId === 'progress' && kpiOrder.draggingId !== 'progress' ? 'ring-2 ring-[#639EFF] ring-offset-2' : ''}`}
         >
           <div className="flex items-center justify-between">
             <span className="text-[13.5px] font-bold opacity-80">Progress</span>
@@ -279,12 +285,16 @@ export function ProjectDetailPage() {
 
         {/* Card 2: Booked this week */}
         <div
+          {...kpiOrder.getDragProps('booked')}
           style={{
+            order: kpiOrder.orderedIds.indexOf('booked'),
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
             boxShadow: 'var(--shadow-card)',
           }}
-          className="md:col-span-4 p-5 rounded-[22px] flex flex-col justify-between gap-3"
+          className={`md:col-span-4 p-5 rounded-[22px] flex flex-col justify-between gap-3 cursor-grab active:cursor-grabbing transition-all ${
+            kpiOrder.draggingId === 'booked' ? 'opacity-55 scale-[0.98]' : ''
+          } ${kpiOrder.overId === 'booked' && kpiOrder.draggingId !== 'booked' ? 'ring-2 ring-[#639EFF] ring-offset-2' : ''}`}
         >
           <span className="text-[13.5px] font-bold" style={{ color: 'var(--text-secondary)' }}>
             Booked this week
@@ -305,12 +315,16 @@ export function ProjectDetailPage() {
 
         {/* Card 3: Ships */}
         <div
+          {...kpiOrder.getDragProps('ships')}
           style={{
+            order: kpiOrder.orderedIds.indexOf('ships'),
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
             boxShadow: 'var(--shadow-card)',
           }}
-          className="md:col-span-3 p-5 rounded-[22px] flex flex-col justify-between gap-3"
+          className={`md:col-span-3 p-5 rounded-[22px] flex flex-col justify-between gap-3 cursor-grab active:cursor-grabbing transition-all ${
+            kpiOrder.draggingId === 'ships' ? 'opacity-55 scale-[0.98]' : ''
+          } ${kpiOrder.overId === 'ships' && kpiOrder.draggingId !== 'ships' ? 'ring-2 ring-[#639EFF] ring-offset-2' : ''}`}
         >
           <div className="flex items-center justify-between">
             <span className="text-[13.5px] font-bold" style={{ color: 'var(--text-secondary)' }}>
@@ -550,6 +564,9 @@ export function ProjectDetailPage() {
             windowStartIso={windowStartIso}
             weeksCount={matrixWeeksCount}
             ownerFilter={timelineOwnerFilter}
+            allowedPersonIds={assignedPeople.map((p) => p.id)}
+            projectIdFilter={project.id}
+            heading="Member workload per week (Mon–Fri)"
           />
         )}
       </section>
