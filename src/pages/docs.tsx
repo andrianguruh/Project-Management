@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import JSZip from 'jszip';
 import {
+  Archive,
   ArrowLeft,
   Check,
   Download,
+  ExternalLink,
   Eye,
   FileUp,
+  Link2,
   Trash2,
   Upload,
   X,
@@ -50,6 +54,55 @@ export function DocsPage() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewText, setPreviewText] = useState<string | null>(null);
 
+  // Add / Edit URL Modal State
+  const [urlModal, setUrlModal] = useState<{
+    open: boolean;
+    docTypeId: string;
+    docLabel: string;
+  }>({ open: false, docTypeId: '', docLabel: '' });
+  const [urlInput, setUrlInput] = useState('');
+  const [urlTitle, setUrlTitle] = useState('');
+
+  const openUrlModal = (docTypeId: string, docLabel: string, existing?: ProjectDocument) => {
+    setUrlModal({ open: true, docTypeId, docLabel });
+    setUrlInput(existing?.externalUrl ?? '');
+    setUrlTitle(existing?.externalUrl ? existing.fileName : '');
+  };
+
+  const handleSaveUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!project || !urlModal.docTypeId) return;
+    const rawUrl = urlInput.trim();
+    if (!/^https?:\/\//i.test(rawUrl)) {
+      setErrorMsg('URL harus diawali dengan https:// atau http://');
+      return;
+    }
+    const label = urlTitle.trim() || rawUrl.replace(/^https?:\/\//i, '').slice(0, 60);
+    const ok = await requestConfirm({
+      title: 'Simpan link dokumen?',
+      message: `Link "${label}" akan disimpan pada ${urlModal.docLabel} (${project.name}).`,
+      confirmLabel: 'Simpan URL',
+      tone: 'primary',
+    });
+    if (!ok) return;
+
+    setErrorMsg(null);
+    addProjectDocument({
+      id: `doc-url-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      projectId: project.id,
+      docTypeId: urlModal.docTypeId,
+      fileName: label,
+      fileSize: 0,
+      mimeType: 'text/uri-list',
+      externalUrl: rawUrl,
+      uploadedById: currentUser.id,
+      uploadedAt: new Date().toISOString(),
+    });
+    setUrlModal({ open: false, docTypeId: '', docLabel: '' });
+    setUrlInput('');
+    setUrlTitle('');
+  };
+
   // Keep in sync when navigated from a specific project
   useEffect(() => {
     if (route.projectId && projects.some((p) => p.id === route.projectId)) {
@@ -71,17 +124,129 @@ export function DocsPage() {
     [documents, project?.id]
   );
 
-  const docsByType = useMemo(() => {
-    const map = new Map<string, ProjectDocument>();
+  const { docsByType, fileDocsByType, urlDocsByType } = useMemo(() => {
+    const anyMap = new Map<string, ProjectDocument>();
+    const fileMap = new Map<string, ProjectDocument>();
+    const urlMap = new Map<string, ProjectDocument>();
     for (const d of projectDocs) {
-      map.set(d.docTypeId, d);
+      anyMap.set(d.docTypeId, d);
+      if (d.externalUrl) {
+        urlMap.set(d.docTypeId, d);
+      } else {
+        fileMap.set(d.docTypeId, d);
+      }
     }
-    return map;
+    return { docsByType: anyMap, fileDocsByType: fileMap, urlDocsByType: urlMap };
   }, [projectDocs]);
 
   const completedCount = DOC_TYPES.filter((dt) => docsByType.has(dt.id)).length;
   const totalCount = DOC_TYPES.length;
   const completionPct = Math.round((completedCount / totalCount) * 100);
+
+  // Export ZIP Modal State
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportSelectedTypes, setExportSelectedTypes] = useState<string[]>([]);
+  const [exportingZip, setExportingZip] = useState(false);
+
+  const filledDocTypes = useMemo(
+    () => DOC_TYPES.filter((dt) => fileDocsByType.has(dt.id) || urlDocsByType.has(dt.id)),
+    [fileDocsByType, urlDocsByType]
+  );
+
+  const openExportModal = () => {
+    setExportSelectedTypes(filledDocTypes.map((dt) => dt.id));
+    setExportModalOpen(true);
+  };
+
+  const toggleExportType = (docTypeId: string) => {
+    setExportSelectedTypes((prev) =>
+      prev.includes(docTypeId) ? prev.filter((id) => id !== docTypeId) : [...prev, docTypeId]
+    );
+  };
+
+  const handleExportZip = async () => {
+    if (!project || exportSelectedTypes.length === 0) return;
+    setExportingZip(true);
+    setErrorMsg(null);
+    try {
+      const zip = new JSZip();
+      const linkEntries: { label: string; name: string; url: string }[] = [];
+
+      for (const dt of DOC_TYPES) {
+        if (!exportSelectedTypes.includes(dt.id)) continue;
+        const safeFolder = dt.label.replace(/[^a-zA-Z0-9_-]+/g, '_');
+        const fileDoc = fileDocsByType.get(dt.id);
+        const urlDoc = urlDocsByType.get(dt.id);
+
+        if (fileDoc) {
+          const blob = await loadDocBlob(fileDoc.id);
+          if (blob) {
+            zip.file(`${safeFolder}/${fileDoc.fileName}`, blob);
+          }
+        }
+        if (urlDoc?.externalUrl) {
+          linkEntries.push({
+            label: dt.label,
+            name: urlDoc.fileName,
+            url: urlDoc.externalUrl,
+          });
+          zip.file(
+            `${safeFolder}/${urlDoc.fileName.replace(/[^a-zA-Z0-9._-]+/g, '_')}.url`,
+            `[InternetShortcut]\nURL=${urlDoc.externalUrl}\n`
+          );
+        }
+      }
+
+      if (linkEntries.length > 0) {
+        const txtLines = [
+          `Project: ${project.name} (${project.client})`,
+          `Exported: ${new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB`,
+          '',
+          ...linkEntries.map((e, i) => `${i + 1}. [${e.label}] ${e.name}\n   ${e.url}`),
+        ];
+        zip.file('document_links.txt', txtLines.join('\n'));
+
+        const htmlLinks = linkEntries
+          .map(
+            (e) =>
+              `<li style="margin:8px 0"><strong>${e.label}</strong>: <a href="${e.url}" target="_blank" rel="noopener noreferrer">${e.name}</a><br/><small style="color:#666">${e.url}</small></li>`
+          )
+          .join('');
+        zip.file(
+          'document_links.html',
+          `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${project.name} - Document Links</title></head><body style="font-family:system-ui,sans-serif;max-width:720px;margin:32px auto;padding:0 16px"><h2>${project.name} (${project.client})</h2><p>Daftar link dokumen proyek:</p><ol>${htmlLinks}</ol></body></html>`
+        );
+      }
+
+      const content = await zip.generateAsync({ type: 'blob' });
+      const safeClient = project.client.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_|_$/g, '');
+      const safeProj = project.name.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_|_$/g, '');
+      const wibParts = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      })
+        .format(new Date())
+        .replace(' ', '_')
+        .replace(/:/g, '-');
+      const url = URL.createObjectURL(content);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${safeClient}_${safeProj}_${wibParts}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setExportModalOpen(false);
+    } catch {
+      setErrorMsg('Gagal membuat file ZIP. Silakan coba lagi.');
+    } finally {
+      setExportingZip(false);
+    }
+  };
 
   // Cleanup object URL when preview closes
   useEffect(() => {
@@ -240,8 +405,21 @@ export function DocsPage() {
           </p>
         </div>
 
-        {/* Project Selector Pills */}
+        {/* Project Selector Pills + Export ZIP */}
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={openExportModal}
+            disabled={filledDocTypes.length === 0}
+            style={{
+              backgroundColor: 'var(--bg-pill-active)',
+              color: 'var(--text-pill-active)',
+            }}
+            className="h-8 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[12px] font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer mr-1"
+          >
+            <Archive className="w-3.5 h-3.5" />
+            <span>Export ZIP</span>
+          </button>
           {projects.map((p) => {
             const active = p.id === project.id;
             const pDocCount = documents.filter((d) => d.projectId === p.id).length;
@@ -374,13 +552,15 @@ export function DocsPage() {
 
               <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
                 {groupTypes.map((dt) => {
-                  const uploaded = docsByType.get(dt.id);
+                  const fileDoc = fileDocsByType.get(dt.id);
+                  const urlDoc = urlDocsByType.get(dt.id);
+                  const isFilled = Boolean(fileDoc || urlDoc);
                   const isUploading = uploadingTypeId === dt.id;
-                  const kind = uploaded ? getDocFileKind(uploaded.fileName) : null;
+                  const kind = fileDoc ? getDocFileKind(fileDoc.fileName) : null;
                   const kindMeta = kind ? DOC_KIND_META[kind] : null;
                   const KindIcon = kindMeta?.icon;
-                  const uploader = uploaded
-                    ? peopleMap.get(uploaded.uploadedById) ?? currentUser
+                  const fileUploader = fileDoc
+                    ? peopleMap.get(fileDoc.uploadedById) ?? currentUser
                     : null;
 
                   return (
@@ -391,25 +571,25 @@ export function DocsPage() {
                       {/* Left: Checkmark status + Doc title */}
                       <div className="flex items-start gap-3 min-w-0 flex-1">
                         <span
-                          aria-label={uploaded ? 'Sudah terisi' : 'Belum terisi'}
+                          aria-label={isFilled ? 'Sudah terisi' : 'Belum terisi'}
                           style={{
-                            backgroundColor: uploaded
+                            backgroundColor: isFilled
                               ? 'var(--success-solid)'
                               : 'transparent',
-                            border: uploaded
+                            border: isFilled
                               ? '1.5px solid var(--success-solid)'
                               : '1.5px solid var(--border-strong)',
                             color: '#FFFFFF',
                           }}
                           className="mt-0.5 w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 transition-colors"
                         >
-                          {uploaded && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                          {isFilled && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                         </span>
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[14.5px] font-extrabold">{dt.label}</span>
-                            {uploaded ? (
+                            {isFilled ? (
                               <span
                                 className="px-2 py-0.5 rounded-full text-[10.5px] font-bold"
                                 style={{
@@ -432,37 +612,66 @@ export function DocsPage() {
                             )}
                           </div>
 
-                          {uploaded && kindMeta && KindIcon ? (
-                            <div
-                              className="flex flex-wrap items-center gap-2 mt-1 text-[12px] font-medium"
-                              style={{ color: 'var(--text-secondary)' }}
-                            >
-                              <span
-                                className="inline-flex items-center gap-1.5 font-bold"
-                                style={{ color: kindMeta.color }}
-                              >
-                                <KindIcon className="w-3.5 h-3.5" />
-                                <span>{uploaded.fileName}</span>
-                              </span>
-                              <span>·</span>
-                              <span className="tabular-nums">{formatBytes(uploaded.fileSize)}</span>
-                              {uploader && (
-                                <>
-                                  <span>·</span>
-                                  <span className="inline-flex items-center gap-1">
-                                    <Avatar person={uploader} size="xs" />
-                                    <span>{uploader.firstName}</span>
+                          {isFilled ? (
+                            <div className="space-y-1 mt-1">
+                              {fileDoc && kindMeta && KindIcon && (
+                                <div
+                                  className="flex flex-wrap items-center gap-2 text-[12px] font-medium"
+                                  style={{ color: 'var(--text-secondary)' }}
+                                >
+                                  <span
+                                    className="inline-flex items-center gap-1.5 font-bold"
+                                    style={{ color: kindMeta.color }}
+                                  >
+                                    <KindIcon className="w-3.5 h-3.5" />
+                                    <span>{fileDoc.fileName}</span>
                                   </span>
-                                </>
+                                  <span>·</span>
+                                  <span className="tabular-nums">{formatBytes(fileDoc.fileSize)}</span>
+                                  {fileUploader && (
+                                    <>
+                                      <span>·</span>
+                                      <span className="inline-flex items-center gap-1">
+                                        <Avatar person={fileUploader} size="xs" />
+                                        <span>{fileUploader.firstName}</span>
+                                      </span>
+                                    </>
+                                  )}
+                                  <span>·</span>
+                                  <span>
+                                    {new Date(fileDoc.uploadedAt).toLocaleDateString('id-ID', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })}
+                                  </span>
+                                </div>
                               )}
-                              <span>·</span>
-                              <span>
-                                {new Date(uploaded.uploadedAt).toLocaleDateString('id-ID', {
-                                  day: 'numeric',
-                                  month: 'short',
-                                  year: 'numeric',
-                                })}
-                              </span>
+                              {urlDoc && urlDoc.externalUrl && (
+                                <div
+                                  className="flex flex-wrap items-center gap-2 text-[12px] font-medium"
+                                  style={{ color: 'var(--text-secondary)' }}
+                                >
+                                  <a
+                                    href={urlDoc.externalUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 font-bold hover:underline"
+                                    style={{ color: 'var(--proj-blue-text)' }}
+                                  >
+                                    <Link2 className="w-3.5 h-3.5" />
+                                    <span>{urlDoc.fileName}</span>
+                                  </a>
+                                  <span>·</span>
+                                  <span>
+                                    {new Date(urlDoc.uploadedAt).toLocaleDateString('id-ID', {
+                                      day: 'numeric',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })}
+                                  </span>
+                                </div>
+                              )}
                             </div>
                           ) : (
                             <p className="text-[12px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
@@ -472,13 +681,79 @@ export function DocsPage() {
                         </div>
                       </div>
 
-                      {/* Right: Actions */}
-                      <div className="flex items-center gap-1.5 shrink-0 pl-9 md:pl-0">
-                        {uploaded ? (
+                      {/* Right: Actions (Supports BOTH File & URL simultaneously) */}
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-9 md:pl-0">
+                        {urlDoc && urlDoc.externalUrl ? (
+                          <>
+                            <a
+                              href={urlDoc.externalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{
+                                backgroundColor: 'var(--proj-blue-soft)',
+                                color: 'var(--proj-blue-text)',
+                              }}
+                              className="h-8 px-3 rounded-full inline-flex items-center gap-1.5 text-[12px] font-bold hover:opacity-90"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              <span>Open URL</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => openUrlModal(dt.id, dt.label, urlDoc)}
+                              title="Edit URL"
+                              style={{
+                                backgroundColor: 'var(--bg-surface-subtle)',
+                                border: '1px solid var(--border-subtle)',
+                              }}
+                              className="h-8 px-2.5 rounded-full inline-flex items-center gap-1 text-[12px] font-bold hover:border-[var(--border-strong)] cursor-pointer"
+                            >
+                              <Link2 className="w-3.5 h-3.5" />
+                              <span>Edit URL</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const ok = await requestConfirm({
+                                  title: 'Hapus link URL?',
+                                  message: `Link "${urlDoc.fileName}" akan dihapus dari ${dt.label}.`,
+                                  confirmLabel: 'Hapus URL',
+                                  tone: 'danger',
+                                });
+                                if (ok) removeProjectDocument(urlDoc.id);
+                              }}
+                              aria-label={`Delete URL ${urlDoc.fileName}`}
+                              title="Delete URL"
+                              style={{
+                                backgroundColor: 'var(--danger-bg)',
+                                color: 'var(--danger-text)',
+                              }}
+                              className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:opacity-90 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openUrlModal(dt.id, dt.label)}
+                            style={{
+                              backgroundColor: 'var(--bg-surface-subtle)',
+                              border: '1px solid var(--border-subtle)',
+                              color: 'var(--text-primary)',
+                            }}
+                            className="h-8 px-3 rounded-full inline-flex items-center gap-1.5 text-[12px] font-bold hover:border-[var(--border-strong)] cursor-pointer"
+                          >
+                            <Link2 className="w-3.5 h-3.5" />
+                            <span>Add URL</span>
+                          </button>
+                        )}
+
+                        {fileDoc ? (
                           <>
                             <button
                               type="button"
-                              onClick={() => handlePreview(uploaded)}
+                              onClick={() => handlePreview(fileDoc)}
                               style={{
                                 backgroundColor: 'var(--bg-surface-subtle)',
                                 border: '1px solid var(--border-subtle)',
@@ -490,9 +765,9 @@ export function DocsPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleDownload(uploaded)}
-                              aria-label={`Download ${uploaded.fileName}`}
-                              title="Download"
+                              onClick={() => handleDownload(fileDoc)}
+                              aria-label={`Download ${fileDoc.fileName}`}
+                              title="Download file"
                               style={{
                                 backgroundColor: 'var(--bg-surface-subtle)',
                                 border: '1px solid var(--border-subtle)',
@@ -518,15 +793,15 @@ export function DocsPage() {
                               type="button"
                               onClick={async () => {
                                 const ok = await requestConfirm({
-                                  title: 'Hapus dokumen ini?',
-                                  message: `File "${uploaded.fileName}" akan dihapus dari proyek ${project.name}.`,
-                                  confirmLabel: 'Hapus dokumen',
+                                  title: 'Hapus file dokumen?',
+                                  message: `File "${fileDoc.fileName}" akan dihapus dari ${dt.label}.`,
+                                  confirmLabel: 'Hapus file',
                                   tone: 'danger',
                                 });
-                                if (ok) removeProjectDocument(uploaded.id);
+                                if (ok) removeProjectDocument(fileDoc.id);
                               }}
-                              aria-label={`Delete ${uploaded.fileName}`}
-                              title="Delete"
+                              aria-label={`Delete file ${fileDoc.fileName}`}
+                              title="Delete file"
                               style={{
                                 backgroundColor: 'var(--danger-bg)',
                                 color: 'var(--danger-text)',
@@ -638,6 +913,235 @@ export function DocsPage() {
             </div>
           </div>
         )}
+      </ModalDialog>
+
+      {/* Export Docs & URLs ZIP Modal */}
+      <ModalDialog
+        open={exportModalOpen}
+        onClose={() => !exportingZip && setExportModalOpen(false)}
+        labelledBy="export-zip-modal-title"
+        maxWidthClass="max-w-[500px]"
+      >
+        <div className="p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 id="export-zip-modal-title" className="text-[17px] font-extrabold tracking-tight">
+                Export Docs & URL (ZIP)
+              </h2>
+              <p className="text-[12px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                Pilih dokumen yang ingin dimasukkan ke dalam arsip ZIP ({project.name})
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => !exportingZip && setExportModalOpen(false)}
+              aria-label="Close export modal"
+              className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:bg-[var(--bg-surface-subtle)] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Select All Toggle */}
+          <label
+            className="flex items-center justify-between p-3 rounded-xl cursor-pointer"
+            style={{
+              backgroundColor: 'var(--bg-surface-subtle)',
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
+            <span className="inline-flex items-center gap-2.5 text-[13px] font-extrabold">
+              <input
+                type="checkbox"
+                checked={
+                  filledDocTypes.length > 0 &&
+                  exportSelectedTypes.length === filledDocTypes.length
+                }
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    setExportSelectedTypes(filledDocTypes.map((dt) => dt.id));
+                  } else {
+                    setExportSelectedTypes([]);
+                  }
+                }}
+                className="w-4 h-4 accent-[#4DC28D] cursor-pointer"
+              />
+              <span>Pilih Semua ({filledDocTypes.length} dokumen terisi)</span>
+            </span>
+            <span className="text-[11.5px] font-bold" style={{ color: 'var(--text-secondary)' }}>
+              {exportSelectedTypes.length} dipilih
+            </span>
+          </label>
+
+          {/* Checklist of Filled Docs */}
+          <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+            {filledDocTypes.map((dt) => {
+              const fDoc = fileDocsByType.get(dt.id);
+              const uDoc = urlDocsByType.get(dt.id);
+              const checked = exportSelectedTypes.includes(dt.id);
+              return (
+                <label
+                  key={dt.id}
+                  style={{
+                    backgroundColor: checked ? 'var(--bg-surface-subtle)' : 'transparent',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl cursor-pointer hover:border-[var(--border-strong)]"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleExportType(dt.id)}
+                      className="w-4 h-4 accent-[#4DC28D] shrink-0 cursor-pointer"
+                    />
+                    <span className="text-[13px] font-bold truncate">{dt.label}</span>
+                  </span>
+                  <span className="flex items-center gap-1 shrink-0">
+                    {fDoc && (
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[10.5px] font-bold"
+                        style={{
+                          backgroundColor: 'var(--success-bg)',
+                          color: 'var(--success-text)',
+                        }}
+                      >
+                        File
+                      </span>
+                    )}
+                    {uDoc && (
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[10.5px] font-bold"
+                        style={{
+                          backgroundColor: 'var(--proj-blue-soft)',
+                          color: 'var(--proj-blue-text)',
+                        }}
+                      >
+                        URL
+                      </span>
+                    )}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            <button
+              type="button"
+              onClick={() => !exportingZip && setExportModalOpen(false)}
+              style={{ border: '1px solid var(--border-subtle)' }}
+              className="h-9 px-4 rounded-full text-[12.5px] font-bold hover:bg-[var(--bg-surface-subtle)] cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={exportSelectedTypes.length === 0 || exportingZip}
+              onClick={() => void handleExportZip()}
+              style={{
+                backgroundColor: 'var(--bg-pill-active)',
+                color: 'var(--text-pill-active)',
+              }}
+              className="h-9 px-4 rounded-full inline-flex items-center gap-1.5 text-[12.5px] font-extrabold hover:opacity-90 disabled:opacity-45 cursor-pointer"
+            >
+              <Archive className="w-3.5 h-3.5" />
+              <span>
+                {exportingZip
+                  ? 'Membuat ZIP...'
+                  : `Export ZIP (${exportSelectedTypes.length})`}
+              </span>
+            </button>
+          </div>
+        </div>
+      </ModalDialog>
+
+      {/* Add / Edit Document URL Modal */}
+      <ModalDialog
+        open={urlModal.open}
+        onClose={() => setUrlModal({ open: false, docTypeId: '', docLabel: '' })}
+        labelledBy="doc-url-modal-title"
+        maxWidthClass="max-w-[460px]"
+      >
+        <form onSubmit={handleSaveUrl} className="p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 id="doc-url-modal-title" className="text-[17px] font-extrabold tracking-tight">
+                Link URL — {urlModal.docLabel}
+              </h2>
+              <p className="text-[12px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                Tempelkan link Google Docs, Sheets, Figma, Notion, atau Drive
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUrlModal({ open: false, docTypeId: '', docLabel: '' })}
+              aria-label="Close URL modal"
+              className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:bg-[var(--bg-surface-subtle)] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div>
+            <label htmlFor="doc-url-input" className="block text-[12.5px] font-bold mb-1.5">
+              URL Dokumen
+            </label>
+            <input
+              id="doc-url-input"
+              type="url"
+              required
+              autoFocus
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="https://docs.google.com/document/d/..."
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-strong)',
+              }}
+              className="w-full h-10 px-3.5 rounded-xl text-[13.5px] font-medium outline-none"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="doc-url-title" className="block text-[12.5px] font-bold mb-1.5">
+              Nama / Label <span className="font-normal" style={{ color: 'var(--text-muted)' }}>optional</span>
+            </label>
+            <input
+              id="doc-url-title"
+              type="text"
+              value={urlTitle}
+              onChange={(e) => setUrlTitle(e.target.value)}
+              placeholder="Contoh: PRD v2.1 (Google Docs)"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-strong)',
+              }}
+              className="w-full h-10 px-3.5 rounded-xl text-[13.5px] font-medium outline-none"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setUrlModal({ open: false, docTypeId: '', docLabel: '' })}
+              style={{ border: '1px solid var(--border-subtle)' }}
+              className="h-9 px-4 rounded-full text-[12.5px] font-bold hover:bg-[var(--bg-surface-subtle)] cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              style={{
+                backgroundColor: 'var(--bg-pill-active)',
+                color: 'var(--text-pill-active)',
+              }}
+              className="h-9 px-4 rounded-full text-[12.5px] font-bold hover:opacity-90 cursor-pointer"
+            >
+              Simpan URL
+            </button>
+          </div>
+        </form>
       </ModalDialog>
     </div>
   );

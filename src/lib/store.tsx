@@ -12,6 +12,7 @@ import {
   type SidebarMenuId,
 } from './permissions';
 import { CURRENT_SEED_VERSION, createSeedData } from './seed';
+import { extractMentionedPersonIds } from './richtext';
 import { TASK_STATUS_META } from './status';
 import { isSupabaseConfigured, supabase } from './supabase';
 import {
@@ -364,6 +365,7 @@ interface StoreContextValue {
   saveTask: (input: TaskInput) => void;
   duplicateTask: (taskId: string) => void;
   deleteTask: (taskId: string) => void;
+  deleteTasks: (taskIds: string[]) => void;
 
   toggleChecklistItem: (taskId: string, itemId: string) => void;
   addChecklistItem: (taskId: string, text: string) => void;
@@ -1124,11 +1126,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           return { ...p, memberIds: Array.from(existing) };
         });
 
+        const buildMentionNotifs = (taskId: string, taskTitle: string, briefHtml: string): NotificationItem[] => {
+          const mentionedIds = extractMentionedPersonIds(briefHtml, prev.people);
+          const author = prev.people.find((p) => p.id === prev.currentUserId);
+          const authorName = author?.firstName ?? 'Someone';
+          return mentionedIds.map((pid) => {
+            const targetPerson = prev.people.find((p) => p.id === pid);
+            return {
+              id: `notif-mention-${Date.now()}-${pid}-${Math.random().toString(36).slice(2, 5)}`,
+              title: `${authorName} mentioned @${targetPerson?.firstName ?? pid}`,
+              detail: `Di deskripsi task "${taskTitle.trim()}"`,
+              timeLabel: 'Baru saja',
+              createdAt: new Date().toISOString(),
+              read: false,
+              kind: 'comment' as const,
+              taskId,
+              projectId: input.projectId,
+              targetPage: 'tasks' as const,
+            };
+          });
+        };
+
         if (input.id) {
+          const mentionNotifs = buildMentionNotifs(input.id, input.title, input.brief);
           pushToast(`${input.title} saved`, snap);
           return {
             ...prev,
             projects: updatedProjects,
+            notifications:
+              mentionNotifs.length > 0
+                ? [...mentionNotifs, ...prev.notifications].slice(0, 50)
+                : prev.notifications,
             tasks: prev.tasks.map((t) =>
               t.id === input.id
                 ? {
@@ -1171,10 +1199,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           checklist: [],
           comments: [],
         };
+        const mentionNotifs = buildMentionNotifs(newTask.id, newTask.title, newTask.brief);
         pushToast(`${newTask.title} added`, snap);
         return {
           ...prev,
           projects: updatedProjects,
+          notifications:
+            mentionNotifs.length > 0
+              ? [...mentionNotifs, ...prev.notifications].slice(0, 50)
+              : prev.notifications,
           tasks: [...prev.tasks, newTask],
         };
       });
@@ -1236,6 +1269,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [makeSnapshot, pushToast]
   );
 
+  const deleteTasks = useCallback(
+    (taskIds: string[]) => {
+      const idSet = new Set(taskIds);
+      if (idSet.size === 0) return;
+      setData((prev) => {
+        const count = prev.tasks.filter((t) => idSet.has(t.id)).length;
+        if (count === 0) return prev;
+        const snap = makeSnapshot(prev);
+        pushToast(`${count} task${count > 1 ? 's' : ''} deleted`, snap);
+        return {
+          ...prev,
+          tasks: prev.tasks.filter((t) => !idSet.has(t.id)),
+        };
+      });
+      setSelectedTaskId((cur) => (cur && idSet.has(cur) ? null : cur));
+    },
+    [makeSnapshot, pushToast]
+  );
+
   const toggleChecklistItem = useCallback((taskId: string, itemId: string) => {
     setData((prev) => ({
       ...prev,
@@ -1288,25 +1340,51 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addTaskComment = useCallback((taskId: string, body: string) => {
     const trimmed = body.trim();
     if (!trimmed) return;
-    setData((prev) => ({
-      ...prev,
-      tasks: prev.tasks.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              comments: [
-                ...t.comments,
-                {
-                  id: `cm-${Date.now()}`,
-                  authorId: prev.currentUserId,
-                  body: trimmed,
-                  createdAt: new Date().toISOString(),
-                },
-              ],
-            }
-          : t
-      ),
-    }));
+    setData((prev) => {
+      const targetTask = prev.tasks.find((t) => t.id === taskId);
+      const author = prev.people.find((p) => p.id === prev.currentUserId);
+      const authorName = author?.firstName ?? 'Someone';
+      const mentionedIds = extractMentionedPersonIds(trimmed, prev.people);
+      const mentionNotifs: NotificationItem[] = mentionedIds.map((pid) => {
+        const targetPerson = prev.people.find((p) => p.id === pid);
+        return {
+          id: `notif-cm-mention-${Date.now()}-${pid}-${Math.random().toString(36).slice(2, 5)}`,
+          title: `${authorName} mentioned @${targetPerson?.firstName ?? pid}`,
+          detail: `Di komentar task "${targetTask?.title ?? 'Task'}": ${trimmed.slice(0, 80)}`,
+          timeLabel: 'Baru saja',
+          createdAt: new Date().toISOString(),
+          read: false,
+          kind: 'comment',
+          taskId,
+          projectId: targetTask?.projectId,
+          targetPage: 'tasks',
+        };
+      });
+
+      return {
+        ...prev,
+        notifications:
+          mentionNotifs.length > 0
+            ? [...mentionNotifs, ...prev.notifications].slice(0, 50)
+            : prev.notifications,
+        tasks: prev.tasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                comments: [
+                  ...t.comments,
+                  {
+                    id: `cm-${Date.now()}`,
+                    authorId: prev.currentUserId,
+                    body: trimmed,
+                    createdAt: new Date().toISOString(),
+                  },
+                ],
+              }
+            : t
+        ),
+      };
+    });
   }, []);
 
   const saveProject = useCallback(
@@ -1658,13 +1736,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addProjectDocument = useCallback(
     (doc: ProjectDocument) => {
+      const isUrlDoc = Boolean(doc.externalUrl);
       setData((prev) => {
         const existing = prev.documents ?? [];
         const replaced = existing.filter(
-          (d) => !(d.projectId === doc.projectId && d.docTypeId === doc.docTypeId)
+          (d) =>
+            !(
+              d.projectId === doc.projectId &&
+              d.docTypeId === doc.docTypeId &&
+              Boolean(d.externalUrl) === isUrlDoc
+            )
         );
         for (const old of existing) {
-          if (old.projectId === doc.projectId && old.docTypeId === doc.docTypeId && old.id !== doc.id) {
+          if (
+            old.projectId === doc.projectId &&
+            old.docTypeId === doc.docTypeId &&
+            Boolean(old.externalUrl) === isUrlDoc &&
+            old.id !== doc.id &&
+            !old.externalUrl
+          ) {
             void deleteDocBlob(old.id);
           }
         }
@@ -1673,7 +1763,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           documents: [...replaced, doc],
         };
       });
-      pushToast(`Uploaded ${doc.fileName}`);
+      pushToast(isUrlDoc ? `Saved link ${doc.fileName}` : `Uploaded ${doc.fileName}`);
     },
     [pushToast]
   );
@@ -1782,6 +1872,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     saveTask,
     duplicateTask,
     deleteTask,
+    deleteTasks,
 
     toggleChecklistItem,
     addChecklistItem,

@@ -397,3 +397,50 @@ dialog::backdrop {
     animation: none;
   }
 }
+
+/* Rich Text Editor & @Mention Chip Styling */
+.rich-editor-content:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.rich-editor-content ul,
+.rich-text-display ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+  margin: 0.25rem 0;
+}
+
+.rich-editor-content ol,
+.rich-text-display ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+  margin: 0.25rem 0;
+}
+
+.rich-editor-content blockquote,
+.rich-text-display blockquote {
+  border-left: 3px solid var(--border-strong);
+  padding-left: 0.75rem;
+  margin: 0.35rem 0;
+  color: var(--text-secondary);
+}
+
+.rich-editor-content a,
+.rich-text-display a {
+  color: #539BF5;
+  text-decoration: underline;
+}
+
+.mention-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.45rem;
+  border-radius: 9999px;
+  font-weight: 800;
+  font-size: 0.9em;
+  background-color: var(--proj-blue-soft);
+  color: var(--proj-blue-text);
+  margin: 0 1px;
+}

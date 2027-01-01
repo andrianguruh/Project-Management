@@ -15,6 +15,7 @@ import {
   Plus,
   RotateCcw,
   ShieldCheck,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -70,11 +71,31 @@ export function TasksPage() {
     openTaskPanel,
     openNewTaskModal,
     setTaskStatus,
+    deleteTasks,
+    requestConfirm,
   } = useStore();
 
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dropTargetCol, setDropTargetCol] = useState<TaskStatus | null>(null);
   const [groupPages, setGroupPages] = useState<Record<string, number>>({});
+  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
+
+  const selectedSet = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds]);
+
+  const toggleSelectTask = (taskId: string) => {
+    setSelectedTaskIds((prev) =>
+      prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId]
+    );
+  };
+
+  // Keep selection valid if tasks are deleted
+  useEffect(() => {
+    const validIds = new Set(tasks.map((t) => t.id));
+    setSelectedTaskIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [tasks]);
 
   // Reset pagination when filters or view mode change
   useEffect(() => {
@@ -503,6 +524,65 @@ export function TasksPage() {
         </div>
       </div>
 
+      {/* Bulk Selection Action Bar */}
+      {selectedTaskIds.length > 0 && (
+        <div
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1.5px solid var(--danger-solid)',
+            boxShadow: 'var(--shadow-card)',
+          }}
+          className="px-4 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 text-[13px] font-extrabold">
+            <span>{selectedTaskIds.length} task dipilih</span>
+            {selectedTaskIds.length < filteredTasks.length && (
+              <button
+                type="button"
+                onClick={() => setSelectedTaskIds(filteredTasks.map((t) => t.id))}
+                className="text-[12px] font-bold underline cursor-pointer"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Pilih semua ({filteredTasks.length})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setSelectedTaskIds([])}
+              className="text-[12px] font-bold hover:underline cursor-pointer"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Batal pilih
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={async () => {
+              const count = selectedTaskIds.length;
+              const ok = await requestConfirm({
+                title: `Hapus ${count} task terpilih?`,
+                message: `Sebanyak ${count} task yang dipilih akan dihapus secara permanen dari proyek terkait.`,
+                confirmLabel: `Hapus ${count} task`,
+                tone: 'danger',
+              });
+              if (ok) {
+                deleteTasks(selectedTaskIds);
+                setSelectedTaskIds([]);
+              }
+            }}
+            style={{
+              backgroundColor: 'var(--danger-solid)',
+              color: '#FFFFFF',
+            }}
+            className="h-9 px-4 rounded-full inline-flex items-center gap-1.5 text-[12.5px] font-extrabold hover:opacity-90 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete selected ({selectedTaskIds.length})</span>
+          </button>
+        </div>
+      )}
+
       {/* VIEW 1: GROUPED & SORTABLE TASK LIST */}
       {taskFilters.viewMode === 'list' ? (
         <section
@@ -530,7 +610,25 @@ export function TasksPage() {
                   }}
                 >
                   <th scope="col" className="pb-3 pl-2 font-bold w-[36%]">
-                    Task
+                    <div className="inline-flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all visible tasks"
+                        checked={
+                          filteredTasks.length > 0 &&
+                          filteredTasks.every((t) => selectedSet.has(t.id))
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedTaskIds(filteredTasks.map((t) => t.id));
+                          } else {
+                            setSelectedTaskIds([]);
+                          }
+                        }}
+                        className="w-4 h-4 accent-[#E24A4A] rounded cursor-pointer"
+                      />
+                      <span>Task</span>
+                    </div>
                   </th>
                   <th scope="col" className="pb-3 font-bold w-[17%]">
                     Assignees
@@ -661,23 +759,15 @@ export function TasksPage() {
                         >
                           {/* Task column */}
                           <td className="py-3 pl-2 pr-3">
-                            <div className="flex items-start gap-3">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setTaskStatus(task.id, isDone ? 'todo' : 'done');
-                                }}
-                                aria-label={isDone ? `Reopen ${task.title}` : `Complete ${task.title}`}
-                                style={{
-                                  border: '1.5px solid var(--border-strong)',
-                                  backgroundColor: isDone ? 'var(--success-solid)' : 'transparent',
-                                  color: '#FFFFFF',
-                                }}
-                                className="mt-0.5 w-5 h-5 rounded-full inline-flex items-center justify-center shrink-0 cursor-pointer"
-                              >
-                                {isDone && <Check className="w-3 h-3 stroke-[3]" />}
-                              </button>
+                            <div className="flex items-start gap-2.5">
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${task.title}`}
+                                checked={selectedSet.has(task.id)}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={() => toggleSelectTask(task.id)}
+                                className="mt-1 w-4 h-4 accent-[#E24A4A] rounded shrink-0 cursor-pointer"
+                              />
 
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">

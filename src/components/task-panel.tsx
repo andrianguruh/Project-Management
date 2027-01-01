@@ -22,6 +22,7 @@ import {
   getTaskParticipantIds,
 } from '../lib/capacity';
 import { formatDateRange, formatTaskStartRelation } from '../lib/dates';
+import { sanitizeRichHtml } from '../lib/richtext';
 import { useStore } from '../lib/store';
 import { TASK_STATUS_LIST } from '../lib/status';
 import type { TaskPriority } from '../lib/types';
@@ -398,6 +399,19 @@ export function TaskDetailPanel() {
           </div>
         </div>
 
+        {/* Description / Brief (Rich HTML + @Mentions) */}
+        {task.brief && task.brief.replace(/<[^>]+>/g, '').trim().length > 0 && (
+          <div
+            className="p-3.5 rounded-2xl text-[13px] leading-relaxed rich-text-display"
+            style={{
+              backgroundColor: 'var(--bg-surface-subtle)',
+              border: '1px solid var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+            dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(task.brief) }}
+          />
+        )}
+
         {/* Checklist */}
         <div>
           <div className="flex items-center justify-between mb-2">
@@ -510,9 +524,11 @@ export function TaskDetailPanel() {
                         })}
                       </span>
                     </div>
-                    <p className="leading-snug" style={{ color: 'var(--text-primary)' }}>
-                      {cm.body}
-                    </p>
+                    <div
+                      className="leading-snug rich-text-display"
+                      style={{ color: 'var(--text-primary)' }}
+                      dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(cm.body) }}
+                    />
                   </div>
                 );
               })
@@ -532,7 +548,7 @@ export function TaskDetailPanel() {
               type="text"
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
-              placeholder="Write a comment..."
+              placeholder="Write a comment... (ketik @nama untuk mention)"
               style={{
                 backgroundColor: 'var(--bg-surface-subtle)',
                 border: '1px solid var(--border-subtle)',

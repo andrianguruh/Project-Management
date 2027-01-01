@@ -132,6 +132,7 @@ export interface ProjectDocument {
   fileName: string;
   fileSize: number;
   mimeType: string;
+  externalUrl?: string;
   uploadedById: string;
   uploadedAt: string; // ISO string
   notes?: string;

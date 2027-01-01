@@ -26,6 +26,7 @@ import { useStore } from '../lib/store';
 import { TASK_STATUS_LIST } from '../lib/status';
 import type { TaskPriority, TaskStatus } from '../lib/types';
 import { DatePickerPopover } from './date-picker';
+import { RichTextEditor } from './rich-text-editor';
 import { Avatar, ModalDialog, ProjectDot } from './shared';
 
 export function TaskModal() {
@@ -117,18 +118,25 @@ export function TaskModal() {
 
   const projectMemberSet = new Set(
     selectedProject
-      ? getProjectStats(selectedProject, tasks, today).assignedPeopleIds
+      ? [
+          selectedProject.leadId,
+          ...(selectedProject.memberIds ?? []),
+          ...getProjectStats(selectedProject, tasks, today).assignedPeopleIds,
+        ]
       : []
   );
 
+  const projectOnlyPeople = people.filter((p) => projectMemberSet.has(p.id));
   const sortedOwnerOptions = [...people].sort((a, b) => {
     const aOn = projectMemberSet.has(a.id) ? 0 : 1;
     const bOn = projectMemberSet.has(b.id) ? 0 : 1;
     return aOn - bOn;
   });
 
-  const extraMemberCandidates = sortedOwnerOptions;
-  const selectedMembers = people.filter((p) => assigneeIds.includes(p.id));
+  // Only members belonging to the selected project can be assigned
+  const extraMemberCandidates =
+    projectOnlyPeople.length > 0 ? projectOnlyPeople : sortedOwnerOptions;
+  const selectedMembers = extraMemberCandidates.filter((p) => assigneeIds.includes(p.id));
 
   const handleSelectOwner = (nextOwnerId: string) => {
     setOwnerId(nextOwnerId);
@@ -259,22 +267,16 @@ export function TaskModal() {
           />
         </div>
 
-        {/* Brief */}
+        {/* Description / Brief (Rich Text + @Mention) */}
         <div>
-          <label htmlFor="task-brief-input" className="block text-[12.5px] font-bold mb-1.5">
-            Brief <span className="font-normal" style={{ color: 'var(--text-muted)' }}>optional</span>
-          </label>
-          <textarea
-            id="task-brief-input"
-            rows={2}
+          <span className="block text-[12.5px] font-bold mb-1.5">
+            Description <span className="font-normal" style={{ color: 'var(--text-muted)' }}>optional · ketik @ untuk mention</span>
+          </span>
+          <RichTextEditor
             value={brief}
-            onChange={(e) => setBrief(e.target.value)}
-            placeholder="Scope, key deliverables, or notes..."
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
-            }}
-            className="w-full p-3 rounded-xl text-[13.5px] leading-relaxed outline-none focus:border-[var(--border-strong)] resize-y"
+            onChange={setBrief}
+            people={people}
+            placeholder="Tulis deskripsi, scope, atau ketik @nama untuk mention member..."
           />
         </div>
 
