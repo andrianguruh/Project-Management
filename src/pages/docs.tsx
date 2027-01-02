@@ -406,9 +406,10 @@ export function DocsPage() {
         </div>
 
         {/* Project Selector Pills + Export ZIP */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div data-tour="docs-project-switcher" className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
+            data-tour="docs-export-zip"
             onClick={openExportModal}
             disabled={filledDocTypes.length === 0}
             style={{
@@ -455,6 +456,7 @@ export function DocsPage() {
 
       {/* Checklist Progress Card */}
       <section
+        data-tour="docs-progress"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-subtle)',
@@ -511,7 +513,7 @@ export function DocsPage() {
       )}
 
       {/* 3 Grouped Document Checklists */}
-      <div className="space-y-5">
+      <div data-tour="docs-checklist" className="space-y-5">
         {DOC_GROUPS.map((group) => {
           const groupTypes = DOC_TYPES.filter((dt) => dt.group === group.id);
           const groupDone = groupTypes.filter((dt) => docsByType.has(dt.id)).length;

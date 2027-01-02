@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarRange,
+  Compass,
   FileText,
   FolderKanban,
   ListChecks,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { canAccessMenu } from '../lib/permissions';
 import { useStore } from '../lib/store';
+import { startGuidedTour } from '../lib/tour';
 import { Avatar, ModalDialog, ProjectDot } from './shared';
 
 interface CommandActionItem {
@@ -26,6 +28,7 @@ interface CommandActionItem {
 
 export function CommandPalette() {
   const {
+    route,
     isCommandOpen,
     setCommandOpen,
     projects,
@@ -70,6 +73,14 @@ export function CommandPalette() {
         sublabel: 'Add a client project to portfolio',
         onSelect: () => openNewProjectModal(),
         renderLead: () => <Plus className="w-4 h-4" />,
+      },
+      {
+        id: 'act-tour',
+        group: 'Quick actions',
+        label: 'Start Guide Tour',
+        sublabel: 'Interactive walkthrough for this page',
+        onSelect: () => startGuidedTour(route.page),
+        renderLead: () => <Compass className="w-4 h-4" />,
       },
       {
         id: 'act-theme',
@@ -151,6 +162,7 @@ export function CommandPalette() {
     projects,
     query,
     resolvedTheme,
+    route.page,
     tasks,
     toggleTheme,
   ]);

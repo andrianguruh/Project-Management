@@ -5,6 +5,7 @@ interface NavTooltipProps {
   title: string;
   description?: string;
   delayMs?: number;
+  inline?: boolean;
   children: React.ReactNode;
 }
 
@@ -12,6 +13,7 @@ export function NavTooltip({
   title,
   description,
   delayMs = 200,
+  inline = false,
   children,
 }: NavTooltipProps) {
   const triggerRef = useRef<HTMLDivElement | null>(null);
@@ -68,7 +70,7 @@ export function NavTooltip({
       onFocus={handleOpen}
       onBlur={handleClose}
       onMouseDown={handleClose}
-      className="w-full"
+      className={inline ? 'inline-flex items-center' : 'w-full'}
     >
       {children}
       {visible &&

@@ -444,3 +444,70 @@ dialog::backdrop {
   color: var(--proj-blue-text);
   margin: 0 1px;
 }
+
+/* Driver.js Guided Tour Theme (DESIGN_SYSTEM.md) */
+.pmd-driver-popover {
+  background-color: var(--bg-surface-elevated) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 20px !important;
+  padding: 18px 20px !important;
+  box-shadow: var(--shadow-overlay) !important;
+  font-family: var(--font-sans) !important;
+  max-width: 340px !important;
+}
+
+.pmd-driver-popover .driver-popover-title {
+  font-family: var(--font-sans) !important;
+  font-size: 15.5px !important;
+  font-weight: 800 !important;
+  color: var(--text-primary) !important;
+  letter-spacing: -0.015em !important;
+}
+
+.pmd-driver-popover .driver-popover-description {
+  font-family: var(--font-sans) !important;
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+  color: var(--text-secondary) !important;
+  margin-top: 6px !important;
+}
+
+.pmd-driver-popover .driver-popover-progress-text {
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: var(--text-muted) !important;
+}
+
+.pmd-driver-popover .driver-popover-footer button {
+  border-radius: 9999px !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  padding: 6px 14px !important;
+  text-shadow: none !important;
+}
+
+.pmd-driver-popover .driver-popover-next-btn,
+.pmd-driver-popover .driver-popover-close-btn-text {
+  background-color: var(--bg-pill-active) !important;
+  color: var(--text-pill-active) !important;
+  border: none !important;
+}
+
+.pmd-driver-popover .driver-popover-prev-btn {
+  background-color: var(--bg-surface-subtle) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-subtle) !important;
+}
+
+.pmd-driver-popover .driver-popover-close-btn {
+  color: var(--text-muted) !important;
+}
+
+.pmd-driver-popover .driver-popover-arrow-side-left.driver-popover-arrow,
+.pmd-driver-popover .driver-popover-arrow-side-right.driver-popover-arrow,
+.pmd-driver-popover .driver-popover-arrow-side-top.driver-popover-arrow,
+.pmd-driver-popover .driver-popover-arrow-side-bottom.driver-popover-arrow {
+  border-color: var(--bg-surface-elevated);
+}

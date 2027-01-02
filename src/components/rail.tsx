@@ -8,6 +8,7 @@ import {
   ChevronsUpDown,
   FileText,
   FolderKanban,
+  HelpCircle,
   ListChecks,
   LogOut,
   PanelLeftClose,
@@ -247,7 +248,7 @@ function RailContent({
       )}
 
       {/* Main Navigation (Draggable) */}
-      <nav aria-label="Main navigation" className="space-y-1 w-full">
+      <nav data-tour="sidebar-nav" aria-label="Main navigation" className="space-y-1 w-full">
         {orderedNavItems.map((item) => {
           const Icon = item.icon;
           const isProjectsItem = item.id === 'projects';
@@ -264,19 +265,20 @@ function RailContent({
           return (
             <div
               key={item.id}
+              data-tour={item.id === 'projects' ? 'nav-projects' : undefined}
               {...navOrder.getDragProps(item.id)}
               className={`rounded-2xl transition-all ${
                 isNavDragging ? 'opacity-50 scale-[0.98]' : ''
               } ${isNavOver ? 'ring-2 ring-[#639EFF]' : ''}`}
             >
-              <NavTooltip title={item.label} description={item.description}>
-                <div className="relative flex items-center w-full">
+              {collapsed ? (
+                <NavTooltip title={item.label} description={item.description}>
                   <motion.button
                     type="button"
                     aria-label={item.label}
                     onMouseEnter={() => setHoveredNavId(item.id)}
                     onMouseLeave={() => setHoveredNavId(null)}
-                    whileHover={collapsed ? { scale: 1.05 } : { x: 2 }}
+                    whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.98 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 32 }}
                     onClick={() => {
@@ -292,12 +294,58 @@ function RailContent({
                           }
                         : { color: 'var(--text-secondary)' }
                     }
-                    className={`w-full flex items-center rounded-full text-[14px] font-semibold transition-colors duration-200 cursor-pointer ${
-                      collapsed
-                        ? 'justify-center h-10 px-0'
-                        : hasDocsAccess
-                          ? 'gap-3 pl-4 pr-10 py-2.5'
-                          : 'gap-3 px-4 py-2.5'
+                    className={`w-full flex items-center justify-center h-10 px-0 rounded-full text-[14px] font-semibold transition-colors duration-200 cursor-pointer ${
+                      isActive
+                        ? 'shadow-xs'
+                        : 'hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <motion.span
+                      className="inline-flex shrink-0"
+                      animate={
+                        hoveredNavId === item.id
+                          ? item.id === 'settings'
+                            ? { rotate: 90, scale: 1.1 }
+                            : item.id === 'timeline'
+                              ? { scale: 1.16, rotate: -6 }
+                              : item.id === 'projects'
+                                ? { y: -1.5, scale: 1.14 }
+                                : item.id === 'tasks'
+                                  ? { scale: 1.16, rotate: 5 }
+                                  : { scale: 1.15, y: -1 }
+                          : { rotate: 0, scale: 1, y: 0 }
+                      }
+                      transition={{ type: 'spring', stiffness: 420, damping: 20 }}
+                    >
+                      <Icon className="w-[17px] h-[17px]" />
+                    </motion.span>
+                  </motion.button>
+                </NavTooltip>
+              ) : (
+                <div className="relative flex items-center w-full group/nav">
+                  <motion.button
+                    type="button"
+                    aria-label={item.label}
+                    onMouseEnter={() => setHoveredNavId(item.id)}
+                    onMouseLeave={() => setHoveredNavId(null)}
+                    whileHover={{ x: 2 }}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+                    onClick={() => {
+                      navigate(item.id);
+                      onCloseMobile?.();
+                    }}
+                    aria-current={isActive ? 'page' : undefined}
+                    style={
+                      isActive
+                        ? {
+                            backgroundColor: 'var(--bg-pill-active)',
+                            color: 'var(--text-pill-active)',
+                          }
+                        : { color: 'var(--text-secondary)' }
+                    }
+                    className={`w-full flex items-center gap-3 pl-4 py-2.5 rounded-full text-[14px] font-semibold transition-colors duration-200 cursor-pointer ${
+                      hasDocsAccess ? 'pr-16' : 'pr-10'
                     } ${
                       isActive
                         ? 'shadow-xs'
@@ -323,40 +371,53 @@ function RailContent({
                     >
                       <Icon className="w-[17px] h-[17px]" />
                     </motion.span>
-                    {!collapsed && <span>{item.label}</span>}
+                    <span>{item.label}</span>
                   </motion.button>
 
-                  {hasDocsAccess && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setProjectsDropdownOpen((v) => !v);
-                      }}
-                      aria-label={projectsDropdownOpen ? 'Hide Docs submenu' : 'Show Docs submenu'}
-                      aria-expanded={projectsDropdownOpen}
-                      style={{
-                        color: isActive ? 'var(--text-pill-active)' : 'var(--text-secondary)',
-                      }}
-                      className="absolute right-2 w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                    >
-                      <ChevronDown
-                        className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                          projectsDropdownOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-                  )}
+                  <div className="absolute right-2 flex items-center gap-0.5">
+                    <NavTooltip inline title={item.label} description={item.description}>
+                      <span
+                        tabIndex={0}
+                        aria-label={`Info ${item.label}`}
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          color: isActive ? 'var(--text-pill-active)' : 'var(--text-muted)',
+                        }}
+                        className="w-6 h-6 rounded-full inline-flex items-center justify-center opacity-50 hover:opacity-100 transition-opacity cursor-help"
+                      >
+                        <HelpCircle className="w-3.5 h-3.5" />
+                      </span>
+                    </NavTooltip>
+
+                    {hasDocsAccess && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setProjectsDropdownOpen((v) => !v);
+                        }}
+                        aria-label={projectsDropdownOpen ? 'Hide Docs submenu' : 'Show Docs submenu'}
+                        aria-expanded={projectsDropdownOpen}
+                        style={{
+                          color: isActive ? 'var(--text-pill-active)' : 'var(--text-secondary)',
+                        }}
+                        className="w-6 h-6 rounded-full inline-flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      >
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                            projectsDropdownOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </NavTooltip>
+              )}
 
               {/* Docs submenu nested under Projects dropdown */}
               {showDocsSubmenu && (
                 <div ref={docsDropdownRef} className="pl-5 pt-0.5">
-                  <NavTooltip
-                    title="Docs"
-                    description="Upload & kelola dokumen proyek (Brief, SOW, PRD, UAT, dll.)"
-                  >
+                  <div className="relative flex items-center w-full">
                     <motion.button
                       type="button"
                       onMouseEnter={() => setHoveredNavId('docs')}
@@ -377,7 +438,7 @@ function RailContent({
                             }
                           : { color: 'var(--text-secondary)' }
                       }
-                      className={`w-full flex items-center gap-2.5 px-4 py-2 rounded-full text-[13px] font-semibold transition-colors duration-200 cursor-pointer ${
+                      className={`w-full flex items-center gap-2.5 pl-4 pr-9 py-2 rounded-full text-[13px] font-semibold transition-colors duration-200 cursor-pointer ${
                         route.page === 'docs'
                           ? 'shadow-xs'
                           : 'hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)]'
@@ -396,7 +457,30 @@ function RailContent({
                       </motion.span>
                       <span>Docs</span>
                     </motion.button>
-                  </NavTooltip>
+
+                    <div className="absolute right-2 flex items-center">
+                      <NavTooltip
+                        inline
+                        title="Docs"
+                        description="Upload & kelola dokumen proyek (Brief, SOW, PRD, UAT, dll.)"
+                      >
+                        <span
+                          tabIndex={0}
+                          aria-label="Info Docs"
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            color:
+                              route.page === 'docs'
+                                ? 'var(--text-pill-active)'
+                                : 'var(--text-muted)',
+                          }}
+                          className="w-6 h-6 rounded-full inline-flex items-center justify-center opacity-50 hover:opacity-100 transition-opacity cursor-help"
+                        >
+                          <HelpCircle className="w-3.5 h-3.5" />
+                        </span>
+                      </NavTooltip>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -410,7 +494,7 @@ function RailContent({
       />
 
       {/* Projects Quick List */}
-      <div className="flex-1 overflow-y-auto min-h-0 w-full pr-0.5">
+      <div data-tour="sidebar-projects" className="flex-1 overflow-y-auto min-h-0 w-full pr-0.5">
         {collapsed ? (
           <div className="flex flex-col items-center gap-1.5">
             <button
@@ -622,7 +706,7 @@ function RailContent({
       )}
 
       {/* User Switcher Footer */}
-      <div ref={menuRef} className="relative mt-2.5 pt-1 w-full">
+      <div ref={menuRef} data-tour="sidebar-profile" className="relative mt-2.5 pt-1 w-full">
         {userMenuOpen && (
           <div
             className={`absolute bottom-full mb-2 p-1.5 rounded-[18px] z-40 animate-modal ${

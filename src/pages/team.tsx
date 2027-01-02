@@ -128,6 +128,7 @@ export function TeamPage() {
         {isAdmin && (
           <button
             type="button"
+            data-tour="team-manage-btn"
             onClick={() => setTeamModalOpen(true)}
             style={{
               backgroundColor: 'var(--bg-surface)',
@@ -144,6 +145,7 @@ export function TeamPage() {
 
       {/* Main 10-Workday Load Heatmap Card */}
       <section
+        data-tour="team-heatmap"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-subtle)',
@@ -447,7 +449,7 @@ export function TeamPage() {
       </section>
 
       {/* Bottom 3-Column Team Member Cards (Draggable Widgets) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div data-tour="team-cards" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {orderedPeople.map((person, idx) => {
           const weekStat = getPerson5WorkdayHours(person, tasks, today);
           const openPersonTasks = tasks.filter(

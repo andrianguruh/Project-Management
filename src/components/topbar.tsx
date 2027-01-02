@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
+  Compass,
   Menu,
   MessageSquare,
   Moon,
@@ -14,10 +15,12 @@ import {
 } from 'lucide-react';
 import { formatNotificationTimeWib } from '../lib/dates';
 import { useStore } from '../lib/store';
+import { startGuidedTour } from '../lib/tour';
 import { ModalDialog } from './shared';
 
 export function TopBar() {
   const {
+    route,
     notifications,
     resolvedTheme,
     toggleTheme,
@@ -126,6 +129,7 @@ export function TopBar() {
         {/* Global Search / Command Palette Trigger */}
         <button
           type="button"
+          data-tour="topbar-search"
           onClick={() => setCommandOpen(true)}
           style={{
             backgroundColor: 'var(--bg-surface)',
@@ -151,8 +155,25 @@ export function TopBar() {
 
       {/* Right Action Cluster */}
       <div className="flex items-center gap-2 shrink-0">
+        {/* Interactive Guided Tour Trigger (Driver.js — Page Specific) */}
+        <button
+          type="button"
+          onClick={() => startGuidedTour(route.page)}
+          title="Mulai Guide Tour untuk halaman ini"
+          aria-label="Guide Tour"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-subtle)',
+            color: 'var(--text-primary)',
+          }}
+          className="h-10 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[12.5px] font-bold transition-colors hover:border-[var(--border-strong)] cursor-pointer"
+        >
+          <Compass className="w-4 h-4 shrink-0" />
+          <span className="hidden sm:inline">Guide Tour</span>
+        </button>
+
         {/* Notifications Bell */}
-        <div ref={notifRef} className="relative">
+        <div ref={notifRef} data-tour="topbar-notifications" className="relative">
           <button
             type="button"
             onClick={() => setNotifOpen((v) => !v)}
@@ -325,6 +346,7 @@ export function TopBar() {
         {/* Light / Dark Theme Toggle */}
         <button
           type="button"
+          data-tour="topbar-theme"
           onClick={toggleTheme}
           aria-label={
             resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
@@ -347,6 +369,7 @@ export function TopBar() {
         {/* Primary CTA: + New task */}
         <button
           type="button"
+          data-tour="topbar-new-task"
           onClick={() => openNewTaskModal()}
           style={{
             backgroundColor: 'var(--bg-pill-active)',

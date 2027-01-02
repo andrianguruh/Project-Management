@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
+  HelpCircle,
   List,
   MessageSquare,
   PencilLine,
@@ -271,6 +272,7 @@ export function TasksPage() {
 
         {/* List / Board Switcher */}
         <div
+          data-tour="tasks-view-switcher"
           role="group"
           aria-label="Tasks view mode"
           style={{
@@ -315,7 +317,7 @@ export function TasksPage() {
       {/* Multi-Filter Toolbar */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         {/* Project Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div data-tour="tasks-client-filters" className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() =>
@@ -373,7 +375,7 @@ export function TasksPage() {
         </div>
 
         {/* Right Filter Controls */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-tour="tasks-advanced-filters" className="flex flex-wrap items-center gap-2">
           {/* From / To Date Range Filter */}
           <div
             style={{
@@ -586,6 +588,7 @@ export function TasksPage() {
       {/* VIEW 1: GROUPED & SORTABLE TASK LIST */}
       {taskFilters.viewMode === 'list' ? (
         <section
+          data-tour="tasks-content"
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
@@ -634,13 +637,19 @@ export function TasksPage() {
                     Assignees
                   </th>
                   <th scope="col" className="pb-3 font-bold w-[20%]">
-                    <div className="inline-flex">
+                    <div className="inline-flex items-center gap-1">
+                      <span>Plan</span>
                       <NavTooltip
+                        inline
                         title="Mini Timeline (Plan)"
                         description="Garis hitam = Hari ini. Kiri garis = lewat / terlambat (merah). Kanan garis = akan datang."
                       >
-                        <span className="cursor-help border-b border-dotted border-current">
-                          Plan
+                        <span
+                          tabIndex={0}
+                          aria-label="Info Plan"
+                          className="inline-flex items-center justify-center opacity-60 hover:opacity-100 cursor-help"
+                        >
+                          <HelpCircle className="w-3.5 h-3.5" />
                         </span>
                       </NavTooltip>
                     </div>
@@ -958,6 +967,7 @@ export function TasksPage() {
       ) : (
         /* VIEW 2: 5-COLUMN KANBAN BOARD (To do's, In progress, Approval, Revision, Done) */
         <div
+          data-tour="tasks-content"
           tabIndex={0}
           role="region"
           aria-label="Task board"

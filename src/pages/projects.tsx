@@ -79,7 +79,7 @@ export function ProjectsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-tour="projects-filters" className="flex flex-wrap items-center gap-2">
           {(
             [
               { id: 'all', label: 'All', count: allStats.length },
@@ -115,6 +115,7 @@ export function ProjectsPage() {
 
           <button
             type="button"
+            data-tour="projects-new-btn"
             onClick={openNewProjectModal}
             style={{
               backgroundColor: 'var(--bg-pill-active)',
@@ -129,7 +130,7 @@ export function ProjectsPage() {
       </div>
 
       {/* 2-Column Project Cards Grid (Draggable Widgets) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div data-tour="projects-grid" className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {orderedStats.map((stat, idx) => {
           const { project } = stat;
           const isCardDragging = projectCardOrder.draggingId === project.id;

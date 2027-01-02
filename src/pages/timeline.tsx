@@ -175,7 +175,7 @@ export function TimelinePage() {
         </div>
 
         {/* Right Header Controls */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div data-tour="dashboard-span" className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => navigate('team')}
@@ -227,7 +227,7 @@ export function TimelinePage() {
       </div>
 
       {/* 3 Week Summary KPI Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div data-tour="dashboard-kpis" className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* KPI 1: Open Tasks Hero Card */}
         <div
           {...kpiOrder.getDragProps('open')}
@@ -543,6 +543,7 @@ export function TimelinePage() {
 
       {/* Main Interactive Gantt Timeline + Per-Member Weekly Load Card */}
       <section
+        data-tour="dashboard-timeline"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-subtle)',
@@ -756,7 +757,9 @@ export function TimelinePage() {
       </section>
 
       {/* Weekly Projects, Tasks & Workload Breakdown Section */}
-      <WeeklyFocusBreakdownSection />
+      <div data-tour="dashboard-weekly-focus">
+        <WeeklyFocusBreakdownSection />
+      </div>
     </div>
   );
 }

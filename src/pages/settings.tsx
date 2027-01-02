@@ -82,6 +82,7 @@ export function SettingsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Workspace General */}
         <section
+          data-tour="settings-workspace"
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
@@ -160,6 +161,7 @@ export function SettingsPage() {
 
         {/* Appearance & Theme */}
         <section
+          data-tour="settings-appearance"
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
@@ -248,6 +250,7 @@ export function SettingsPage() {
 
         {/* Active Perspective */}
         <section
+          data-tour="settings-active-profile"
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
@@ -295,6 +298,7 @@ export function SettingsPage() {
 
         {/* Data Portability & Reset */}
         <section
+          data-tour="settings-data"
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
@@ -392,6 +396,7 @@ export function SettingsPage() {
 
       {/* User Profiles CRUD */}
       <section
+        data-tour="settings-users"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-subtle)',
@@ -469,6 +474,7 @@ export function SettingsPage() {
 
       {/* Role Permissions Matrix (Sidebar Menus Only) */}
       <section
+        data-tour="settings-permissions"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-subtle)',

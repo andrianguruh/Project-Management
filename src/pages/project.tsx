@@ -177,7 +177,7 @@ export function ProjectDetailPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-tour="project-header-actions" className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setRosterOpen((v) => !v)}
@@ -236,7 +236,7 @@ export function ProjectDetailPage() {
       </div>
 
       {/* 3 Project KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+      <div data-tour="project-kpis" className="grid grid-cols-1 md:grid-cols-12 gap-4">
         {/* Card 1: Project Progress Hero */}
         <div
           {...kpiOrder.getDragProps('progress')}
@@ -353,6 +353,7 @@ export function ProjectDetailPage() {
 
       {/* Plan (Exact match to Timeline, scoped to this project) */}
       <section
+        data-tour="project-timeline"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-subtle)',
@@ -377,7 +378,7 @@ export function ProjectDetailPage() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div data-tour="project-timeline-controls" className="flex flex-wrap items-center gap-2">
               {/* From / To Date Range Filter (synced with Timeline page) */}
               <div
                 style={{
@@ -575,6 +576,7 @@ export function ProjectDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Project Tasks */}
         <section
+          data-tour="project-tasks-list"
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
@@ -676,6 +678,7 @@ export function ProjectDetailPage() {
 
         {/* Project People */}
         <section
+          data-tour="project-people-list"
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
