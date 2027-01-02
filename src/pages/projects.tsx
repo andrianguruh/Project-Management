@@ -13,6 +13,7 @@ import {
   formatRelativeDueBadge,
 } from '../lib/dates';
 import { useStore } from '../lib/store';
+import { SlidingPill, useSlidingIndicator } from '../components/sliding-indicator';
 import { useOrderedIds } from '../lib/use-ordered-ids';
 import { isActiveStatus } from '../lib/status';
 import {
@@ -35,6 +36,7 @@ export function ProjectsPage() {
   } = useStore();
 
   const [filter, setFilter] = useState<'all' | 'on_track' | 'late'>('all');
+  const filterIndicator = useSlidingIndicator([filter, projects.length]);
   const peopleMap = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
 
   const allStats = useMemo(() => {
@@ -80,38 +82,43 @@ export function ProjectsPage() {
         </div>
 
         <div data-tour="projects-filters" className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              { id: 'all', label: 'All', count: allStats.length },
-              { id: 'on_track', label: 'On track', count: onTrackCount },
-              { id: 'late', label: 'Late work', count: lateProjectsCount },
-            ] as const
-          ).map((tab) => {
-            const active = filter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                style={
-                  active
-                    ? {
-                        backgroundColor: 'var(--bg-pill-active)',
-                        color: 'var(--text-pill-active)',
-                      }
-                    : {
-                        backgroundColor: 'var(--bg-surface)',
-                        border: '1px solid var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }
-                }
-                className="h-9 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[12.5px] font-bold transition-colors cursor-pointer"
-              >
-                <span>{tab.label}</span>
-                <span className="opacity-70 tabular-nums">{tab.count}</span>
-              </button>
-            );
-          })}
+          <div ref={filterIndicator.containerRef} className="relative flex flex-wrap items-center gap-2">
+            <SlidingPill rect={filterIndicator.rect} ready={filterIndicator.ready} />
+            {(
+              [
+                { id: 'all', label: 'All', count: allStats.length },
+                { id: 'on_track', label: 'On track', count: onTrackCount },
+                { id: 'late', label: 'Late work', count: lateProjectsCount },
+              ] as const
+            ).map((tab) => {
+              const active = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  data-sliding-active={active ? 'true' : undefined}
+                  onClick={() => setFilter(tab.id)}
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'transparent',
+                          border: '1px solid transparent',
+                          color: 'var(--text-pill-active)',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-surface)',
+                          border: '1px solid var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }
+                  }
+                  className="relative z-10 h-9 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[12.5px] font-bold transition-colors cursor-pointer"
+                >
+                  <span>{tab.label}</span>
+                  <span className="opacity-70 tabular-nums">{tab.count}</span>
+                </button>
+              );
+            })}
+          </div>
 
           <button
             type="button"

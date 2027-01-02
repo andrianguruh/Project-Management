@@ -36,6 +36,7 @@ import {
   formatShortDate,
 } from '../lib/dates';
 import { useStore } from '../lib/store';
+import { SlidingPill, useSlidingIndicator } from '../components/sliding-indicator';
 import { TASK_STATUS_LIST, TASK_STATUS_META } from '../lib/status';
 import type { Task, TaskStatus } from '../lib/types';
 import { NavTooltip } from '../components/nav-tooltip';
@@ -80,6 +81,7 @@ export function TasksPage() {
   const [dropTargetCol, setDropTargetCol] = useState<TaskStatus | null>(null);
   const [groupPages, setGroupPages] = useState<Record<string, number>>({});
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
+  const clientFilterIndicator = useSlidingIndicator([taskFilters.projectId, projects.length]);
 
   const selectedSet = useMemo(() => new Set(selectedTaskIds), [selectedTaskIds]);
 
@@ -317,16 +319,23 @@ export function TasksPage() {
       {/* Multi-Filter Toolbar */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         {/* Project Filter Pills */}
-        <div data-tour="tasks-client-filters" className="flex flex-wrap items-center gap-1.5">
+        <div
+          ref={clientFilterIndicator.containerRef}
+          data-tour="tasks-client-filters"
+          className="relative flex flex-wrap items-center gap-1.5"
+        >
+          <SlidingPill rect={clientFilterIndicator.rect} ready={clientFilterIndicator.ready} />
           <button
             type="button"
+            data-sliding-active={taskFilters.projectId === 'all' ? 'true' : undefined}
             onClick={() =>
               setTaskFilters((prev) => ({ ...prev, projectId: 'all' }))
             }
             style={
               taskFilters.projectId === 'all'
                 ? {
-                    backgroundColor: 'var(--bg-pill-active)',
+                    backgroundColor: 'transparent',
+                    border: '1px solid transparent',
                     color: 'var(--text-pill-active)',
                   }
                 : {
@@ -335,7 +344,7 @@ export function TasksPage() {
                     color: 'var(--text-primary)',
                   }
             }
-            className="h-8 px-3.5 rounded-full text-[12.5px] font-bold transition-colors cursor-pointer"
+            className="relative z-10 h-8 px-3.5 rounded-full text-[12.5px] font-bold transition-colors cursor-pointer"
           >
             All clients
           </button>
@@ -346,6 +355,7 @@ export function TasksPage() {
               <button
                 key={p.id}
                 type="button"
+                data-sliding-active={active ? 'true' : undefined}
                 title={p.name}
                 onClick={() =>
                   setTaskFilters((prev) => ({
@@ -356,7 +366,8 @@ export function TasksPage() {
                 style={
                   active
                     ? {
-                        backgroundColor: 'var(--bg-pill-active)',
+                        backgroundColor: 'transparent',
+                        border: '1px solid transparent',
                         color: 'var(--text-pill-active)',
                       }
                     : {
@@ -365,7 +376,7 @@ export function TasksPage() {
                         color: 'var(--text-primary)',
                       }
                 }
-                className="h-8 px-3.5 rounded-full inline-flex items-center gap-2 text-[12.5px] font-bold transition-colors cursor-pointer"
+                className="relative z-10 h-8 px-3.5 rounded-full inline-flex items-center gap-2 text-[12.5px] font-bold transition-colors cursor-pointer"
               >
                 <ProjectDot color={p.color} size={8} />
                 <span>{p.client}</span>

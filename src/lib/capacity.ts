@@ -527,6 +527,7 @@ export interface TimelineWeeklyLoadMatrix {
     bookedHours: number;
     capacityHours: number;
     utilizationPct: number;
+    heatLevel: 0 | 1 | 2 | 3 | 4;
   }[];
 }
 
@@ -644,11 +645,18 @@ export function getMemberWeeklyTimelineMatrix(
   const weekTotals = weeks.map((wk) => {
     const booked = rows.reduce((acc, r) => acc + r.cells[wk.weekIndex].bookedHours, 0);
     const cap = rows.reduce((acc, r) => acc + r.cells[wk.weekIndex].capacityHours, 0);
+    const ratio = cap > 0 ? booked / cap : 0;
+    let heatLevel: 0 | 1 | 2 | 3 | 4 = 0;
+    if (booked > cap + 0.05 || ratio > 1) heatLevel = 4;
+    else if (ratio > 0.75) heatLevel = 3;
+    else if (ratio >= 0.45) heatLevel = 2;
+    else if (booked > 0) heatLevel = 1;
     return {
       weekIndex: wk.weekIndex,
       bookedHours: Math.round(booked),
       capacityHours: Math.round(cap),
       utilizationPct: cap > 0 ? Math.round((booked / cap) * 100) : 0,
+      heatLevel,
     };
   });
 

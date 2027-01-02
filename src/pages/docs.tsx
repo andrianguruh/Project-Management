@@ -27,6 +27,7 @@ import {
 } from '../lib/docs';
 import { loadDocBlob, saveDocBlob } from '../lib/docs-db';
 import { useStore } from '../lib/store';
+import { SlidingPill, useSlidingIndicator } from '../components/sliding-indicator';
 import type { ProjectDocument } from '../lib/types';
 import { Avatar, ClientBadge, ModalDialog, ProjectDot } from '../components/shared';
 
@@ -46,6 +47,10 @@ export function DocsPage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
     route.projectId ?? projects[0]?.id ?? ''
   );
+  const docsProjIndicator = useSlidingIndicator([
+    route.projectId ?? selectedProjectId,
+    projects.length,
+  ]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [uploadingTypeId, setUploadingTypeId] = useState<string | null>(null);
 
@@ -406,7 +411,12 @@ export function DocsPage() {
         </div>
 
         {/* Project Selector Pills + Export ZIP */}
-        <div data-tour="docs-project-switcher" className="flex flex-wrap items-center gap-1.5">
+        <div
+          ref={docsProjIndicator.containerRef}
+          data-tour="docs-project-switcher"
+          className="relative flex flex-wrap items-center gap-1.5"
+        >
+          <SlidingPill rect={docsProjIndicator.rect} ready={docsProjIndicator.ready} />
           <button
             type="button"
             data-tour="docs-export-zip"
@@ -416,7 +426,7 @@ export function DocsPage() {
               backgroundColor: 'var(--bg-pill-active)',
               color: 'var(--text-pill-active)',
             }}
-            className="h-8 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[12px] font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer mr-1"
+            className="relative z-10 h-8 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[12px] font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer mr-1"
           >
             <Archive className="w-3.5 h-3.5" />
             <span>Export ZIP</span>
@@ -428,11 +438,13 @@ export function DocsPage() {
               <button
                 key={p.id}
                 type="button"
+                data-sliding-active={active ? 'true' : undefined}
                 onClick={() => navigate('docs', p.id)}
                 style={
                   active
                     ? {
-                        backgroundColor: 'var(--bg-pill-active)',
+                        backgroundColor: 'transparent',
+                        border: '1px solid transparent',
                         color: 'var(--text-pill-active)',
                       }
                     : {
@@ -441,7 +453,7 @@ export function DocsPage() {
                         color: 'var(--text-primary)',
                       }
                 }
-                className="h-9 px-3.5 rounded-full inline-flex items-center gap-2 text-[12.5px] font-bold transition-colors cursor-pointer"
+                className="relative z-10 h-9 px-3.5 rounded-full inline-flex items-center gap-2 text-[12.5px] font-bold transition-colors cursor-pointer"
               >
                 <ProjectDot color={p.color} size={8} />
                 <span className="max-w-[160px] truncate">{p.client}</span>

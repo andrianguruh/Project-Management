@@ -20,15 +20,15 @@ import {
 import { canManageOtherProfiles } from '../lib/permissions';
 import { useStore } from '../lib/store';
 import { useOrderedIds } from '../lib/use-ordered-ids';
-import { Avatar, ProjectDot } from '../components/shared';
+import { Avatar, ModalDialog, ProjectDot } from '../components/shared';
 import { NavTooltip } from '../components/nav-tooltip';
 
 const HEAT_LEGEND_META: Record<0 | 1 | 2 | 3 | 4, { title: string; desc: string }> = {
-  0: { title: 'Free (0%)', desc: 'Tidak ada beban kerja (0 Hr)' },
+  0: { title: 'Free (0%)', desc: 'Kosong — tidak ada beban kerja (0 Hr)' },
   1: { title: 'Light Load (1% – 44%)', desc: 'Beban ringan (~0.1 – 3.5 Hr dari 8 Hr/hari)' },
-  2: { title: 'Moderate Load (45% – 75%)', desc: 'Beban normal / sedang (~3.6 – 6 Hr dari 8 Hr/hari)' },
-  3: { title: 'Full Optimal (76% – 100%)', desc: 'Beban penuh optimal (~6.1 – 8 Hr dari 8 Hr/hari)' },
-  4: { title: 'Overbooked (> 100%)', desc: 'Melebihi kapasitas harian (> 8 Hr/hari)' },
+  2: { title: 'Optimal Load (45% – 75%)', desc: 'Beban sehat & produktif (~3.6 – 6 Hr dari 8 Hr/hari)' },
+  3: { title: 'Heavy / Full (76% – 100%)', desc: 'Mulai padat / hampir penuh (~6.1 – 8 Hr dari 8 Hr/hari)' },
+  4: { title: 'Overbooked (> 100%)', desc: 'Overload — melebihi kapasitas harian (> 8 Hr/hari)' },
 };
 
 export function TeamPage() {
@@ -59,19 +59,10 @@ export function TeamPage() {
     }));
   }, [people, tasks, workdays10]);
 
-  // Default selected cell: first overbooked cell so the user immediately sees why someone is overbooked
-  const defaultOverCell = useMemo(() => {
-    for (const row of matrix) {
-      const over = row.days.find((d) => d.isOverbooked);
-      if (over) return { personId: row.person.id, date: over.date };
-    }
-    return null;
-  }, [matrix]);
-
   const [selectedCell, setSelectedCell] = useState<{
     personId: string;
     date: string;
-  } | null>(defaultOverCell);
+  } | null>(null);
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
@@ -336,116 +327,160 @@ export function TeamPage() {
           </div>
         </div>
 
-        {/* Inline Day Drill-Down Inspector */}
-        {activeInspection ? (
-          <div
-            style={{
-              backgroundColor: 'var(--bg-surface-subtle)',
-              border: '1px solid var(--border-subtle)',
-            }}
-            className="p-4 sm:p-5 rounded-[20px] space-y-3 animate-modal"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-3">
-                <Avatar person={activeInspection.person} size="md" />
-                <div>
-                  <div className="text-[14px] font-extrabold">
-                    {activeInspection.person.firstName} ·{' '}
-                    {formatDayNameDate(activeInspection.load.date)}
-                  </div>
-                  <div
-                    className="text-[12.5px] font-bold tabular-nums"
-                    style={{
-                      color: activeInspection.load.isOverbooked
-                        ? 'var(--danger-solid)'
-                        : 'var(--text-secondary)',
-                    }}
-                  >
-                    {formatEffortDuration(activeInspection.load.bookedHours)} of{' '}
-                    {activeInspection.load.capacityHours} Hr ·{' '}
-                    {activeInspection.load.isOverbooked
-                      ? `${formatEffortDuration(activeInspection.load.overHours)} over`
-                      : `${formatEffortDuration(activeInspection.load.freeHours)} free`}
+        <p className="text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+          Klik sel hari mana saja untuk melihat daftar task yang terjadwal.
+        </p>
+
+        {/* Modal Day Drill-Down Inspector */}
+        <ModalDialog
+          open={Boolean(activeInspection)}
+          onClose={() => setSelectedCell(null)}
+          labelledBy="team-day-modal-title"
+          maxWidthClass="max-w-[540px]"
+        >
+          {activeInspection && (
+            <div className="p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar person={activeInspection.person} size="lg" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3
+                        id="team-day-modal-title"
+                        className="text-[18px] font-extrabold tracking-tight"
+                      >
+                        {activeInspection.person.name}
+                      </h3>
+                      <span
+                        className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums"
+                        style={{
+                          backgroundColor: 'var(--bg-surface-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        {activeInspection.load.contributions.length}{' '}
+                        {activeInspection.load.contributions.length === 1 ? 'task' : 'tasks'}
+                      </span>
+                    </div>
+                    <div
+                      className="text-[12.5px] font-semibold mt-0.5"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {formatDayNameDate(activeInspection.load.date)}
+                    </div>
+                    <div
+                      className="text-[12px] font-bold tabular-nums mt-0.5"
+                      style={{
+                        color: activeInspection.load.isOverbooked
+                          ? 'var(--danger-solid)'
+                          : 'var(--text-secondary)',
+                      }}
+                    >
+                      {formatEffortDuration(activeInspection.load.bookedHours)} of{' '}
+                      {activeInspection.load.capacityHours} Hr ·{' '}
+                      {activeInspection.load.isOverbooked
+                        ? `${formatEffortDuration(activeInspection.load.overHours)} over`
+                        : `${formatEffortDuration(activeInspection.load.freeHours)} free`}
+                    </div>
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedCell(null)}
+                  aria-label="Close day breakdown"
+                  className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:bg-[var(--bg-surface-subtle)] shrink-0 cursor-pointer"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setSelectedCell(null)}
-                aria-label="Close day breakdown"
-                className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--bg-surface-muted)] cursor-pointer"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {activeInspection.load.contributions.length === 0 ? (
-              <p className="text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-                No active tasks scheduled on this workday.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {activeInspection.load.contributions.map(({ task, hours }) => {
-                  const proj = projectMap.get(task.projectId) ?? projects[0];
-                  const pVars = getProjectColorVars(proj.color);
-                  const barPct = Math.min(
-                    100,
-                    Math.round((hours / Math.max(1, activeInspection.person.hoursPerDay)) * 100)
-                  );
-                  return (
-                    <button
-                      key={task.id}
-                      type="button"
-                      onClick={() => openTaskPanel(task.id)}
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        border: '1px solid var(--border-subtle)',
-                      }}
-                      className="w-full p-3.5 rounded-2xl flex items-center justify-between gap-4 text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <ProjectDot color={proj.color} size={9} />
-                        <div className="min-w-0">
-                          <div className="text-[14px] font-extrabold truncate">{task.title}</div>
-                          <div
-                            className="text-[12px] font-medium tabular-nums truncate"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            {proj.name} · {formatDateRange(task.startDate, getTaskEndDate(task))}
+              {activeInspection.load.contributions.length === 0 ? (
+                <div
+                  className="p-5 rounded-2xl text-center text-[13px] font-medium"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  Tidak ada task aktif yang terjadwal pada hari ini.
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-[55dvh] overflow-y-auto pr-1">
+                  {activeInspection.load.contributions.map(({ task, hours }) => {
+                    const proj = projectMap.get(task.projectId) ?? projects[0];
+                    const pVars = getProjectColorVars(proj.color);
+                    const barPct = Math.min(
+                      100,
+                      Math.round((hours / Math.max(1, activeInspection.person.hoursPerDay)) * 100)
+                    );
+                    return (
+                      <button
+                        key={task.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCell(null);
+                          openTaskPanel(task.id);
+                        }}
+                        style={{
+                          backgroundColor: 'var(--bg-surface-subtle)',
+                          border: '1px solid var(--border-subtle)',
+                        }}
+                        className="w-full p-3.5 rounded-2xl flex items-center justify-between gap-4 text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <ProjectDot color={proj.color} size={9} />
+                          <div className="min-w-0">
+                            <div className="text-[13.5px] font-extrabold truncate">{task.title}</div>
+                            <div
+                              className="text-[12px] font-medium tabular-nums truncate mt-0.5"
+                              style={{ color: 'var(--text-secondary)' }}
+                            >
+                              {proj.client} · {proj.name} · {formatDateRange(task.startDate, getTaskEndDate(task))}
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="text-[13.5px] font-extrabold tabular-nums">
-                          {formatEffortDuration(hours)}
-                        </span>
-                        <span
-                          className="w-20 h-1.5 rounded-full overflow-hidden hidden sm:inline-block"
-                          style={{ backgroundColor: 'var(--bg-surface-muted)' }}
-                        >
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="text-[13.5px] font-extrabold tabular-nums">
+                            {formatEffortDuration(hours)}
+                          </span>
                           <span
-                            style={{
-                              width: `${barPct}%`,
-                              backgroundColor: pVars.solid,
-                            }}
-                            className="block h-full rounded-full"
-                          />
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
+                            className="w-16 h-1.5 rounded-full overflow-hidden hidden sm:inline-block"
+                            style={{ backgroundColor: 'var(--bg-surface-muted)' }}
+                          >
+                            <span
+                              style={{
+                                width: `${barPct}%`,
+                                backgroundColor: pVars.solid,
+                              }}
+                              className="block h-full rounded-full"
+                            />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCell(null)}
+                  style={{
+                    backgroundColor: 'var(--bg-pill-active)',
+                    color: 'var(--text-pill-active)',
+                  }}
+                  className="h-9 px-5 rounded-full text-[13px] font-bold hover:opacity-90 cursor-pointer"
+                >
+                  Close
+                </button>
               </div>
-            )}
-          </div>
-        ) : (
-          <p className="text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-            Pick a day to see the work that fills it.
-          </p>
-        )}
+            </div>
+          )}
+        </ModalDialog>
       </section>
 
       {/* Bottom 3-Column Team Member Cards (Draggable Widgets) */}

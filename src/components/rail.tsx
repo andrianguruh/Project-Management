@@ -27,6 +27,7 @@ import { useOrderedIds } from '../lib/use-ordered-ids';
 import type { PageName } from '../lib/types';
 import { Avatar, BrandLogo, ProjectDot } from './shared';
 import { NavTooltip } from './nav-tooltip';
+import { SlidingPill, useSlidingIndicator } from './sliding-indicator';
 
 const RAIL_WIDTH_KEY = 'pmd_rail_width_v1';
 const RAIL_COLLAPSED_KEY = 'pmd_rail_collapsed_v1';
@@ -163,6 +164,19 @@ function RailContent({
     ? circumference - (nextShip.progressPct / 100) * circumference
     : circumference;
 
+  const navIndicator = useSlidingIndicator([
+    route.page,
+    collapsed,
+    projectsDropdownOpen,
+    navOrder.orderedIds.join(','),
+  ]);
+  const projIndicator = useSlidingIndicator([
+    route.page,
+    route.projectId,
+    collapsed,
+    projectOrder.orderedIds.join(','),
+  ]);
+
   return (
     <div
       className={`flex flex-col h-full select-none ${
@@ -178,7 +192,7 @@ function RailContent({
             title={`${workspace.productName} — ${workspace.name}`}
             className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer"
           >
-            <BrandLogo size={36} />
+            <BrandLogo size={36} logoUrl={workspace.logoUrl} />
           </button>
           {onToggleCollapse && (
             <button
@@ -203,7 +217,7 @@ function RailContent({
             }}
             className="flex items-center gap-2.5 text-left rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 min-w-0 cursor-pointer"
           >
-            <BrandLogo size={34} />
+            <BrandLogo size={34} logoUrl={workspace.logoUrl} />
             <div className="leading-snug min-w-0">
               <div
                 className="text-[13.5px] font-extrabold tracking-tight leading-tight break-words"
@@ -248,8 +262,10 @@ function RailContent({
       )}
 
       {/* Main Navigation (Draggable) */}
-      <nav data-tour="sidebar-nav" aria-label="Main navigation" className="space-y-1 w-full">
-        {orderedNavItems.map((item) => {
+      <nav data-tour="sidebar-nav" aria-label="Main navigation" className="w-full">
+        <div ref={navIndicator.containerRef} className="relative space-y-1 w-full">
+          <SlidingPill rect={navIndicator.rect} ready={navIndicator.ready} className="rounded-full shadow-xs" />
+          {orderedNavItems.map((item) => {
           const Icon = item.icon;
           const isProjectsItem = item.id === 'projects';
           const isActive =
@@ -286,17 +302,15 @@ function RailContent({
                       onCloseMobile?.();
                     }}
                     aria-current={isActive ? 'page' : undefined}
+                    data-sliding-active={isActive ? 'true' : undefined}
                     style={
                       isActive
-                        ? {
-                            backgroundColor: 'var(--bg-pill-active)',
-                            color: 'var(--text-pill-active)',
-                          }
+                        ? { color: 'var(--text-pill-active)' }
                         : { color: 'var(--text-secondary)' }
                     }
-                    className={`w-full flex items-center justify-center h-10 px-0 rounded-full text-[14px] font-semibold transition-colors duration-200 cursor-pointer ${
+                    className={`relative z-10 w-full flex items-center justify-center h-10 px-0 rounded-full text-[14px] font-semibold transition-colors duration-200 cursor-pointer ${
                       isActive
-                        ? 'shadow-xs'
+                        ? ''
                         : 'hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -328,7 +342,7 @@ function RailContent({
                     aria-label={item.label}
                     onMouseEnter={() => setHoveredNavId(item.id)}
                     onMouseLeave={() => setHoveredNavId(null)}
-                    whileHover={{ x: 2 }}
+                    whileHover={isActive ? undefined : { x: 2 }}
                     whileTap={{ scale: 0.98 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 32 }}
                     onClick={() => {
@@ -336,19 +350,17 @@ function RailContent({
                       onCloseMobile?.();
                     }}
                     aria-current={isActive ? 'page' : undefined}
+                    data-sliding-active={isActive ? 'true' : undefined}
                     style={
                       isActive
-                        ? {
-                            backgroundColor: 'var(--bg-pill-active)',
-                            color: 'var(--text-pill-active)',
-                          }
+                        ? { color: 'var(--text-pill-active)' }
                         : { color: 'var(--text-secondary)' }
                     }
-                    className={`w-full flex items-center gap-3 pl-4 py-2.5 rounded-full text-[14px] font-semibold transition-colors duration-200 cursor-pointer ${
+                    className={`relative z-10 w-full flex items-center gap-3 pl-4 py-2.5 rounded-full text-[14px] font-semibold transition-colors duration-200 cursor-pointer ${
                       hasDocsAccess ? 'pr-16' : 'pr-10'
                     } ${
                       isActive
-                        ? 'shadow-xs'
+                        ? ''
                         : 'hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -374,7 +386,7 @@ function RailContent({
                     <span>{item.label}</span>
                   </motion.button>
 
-                  <div className="absolute right-2 flex items-center gap-0.5">
+                  <div className="absolute right-2 z-20 flex items-center gap-0.5">
                     <NavTooltip inline title={item.label} description={item.description}>
                       <span
                         tabIndex={0}
@@ -422,7 +434,7 @@ function RailContent({
                       type="button"
                       onMouseEnter={() => setHoveredNavId('docs')}
                       onMouseLeave={() => setHoveredNavId(null)}
-                      whileHover={{ x: 2 }}
+                      whileHover={route.page === 'docs' ? undefined : { x: 2 }}
                       whileTap={{ scale: 0.98 }}
                       transition={{ type: 'spring', stiffness: 500, damping: 32 }}
                       onClick={() => {
@@ -430,17 +442,15 @@ function RailContent({
                         onCloseMobile?.();
                       }}
                       aria-current={route.page === 'docs' ? 'page' : undefined}
+                      data-sliding-active={route.page === 'docs' ? 'true' : undefined}
                       style={
                         route.page === 'docs'
-                          ? {
-                              backgroundColor: 'var(--bg-pill-active)',
-                              color: 'var(--text-pill-active)',
-                            }
+                          ? { color: 'var(--text-pill-active)' }
                           : { color: 'var(--text-secondary)' }
                       }
-                      className={`w-full flex items-center gap-2.5 pl-4 pr-9 py-2 rounded-full text-[13px] font-semibold transition-colors duration-200 cursor-pointer ${
+                      className={`relative z-10 w-full flex items-center gap-2.5 pl-4 pr-9 py-2 rounded-full text-[13px] font-semibold transition-colors duration-200 cursor-pointer ${
                         route.page === 'docs'
-                          ? 'shadow-xs'
+                          ? ''
                           : 'hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -458,7 +468,7 @@ function RailContent({
                       <span>Docs</span>
                     </motion.button>
 
-                    <div className="absolute right-2 flex items-center">
+                    <div className="absolute right-2 z-20 flex items-center">
                       <NavTooltip
                         inline
                         title="Docs"
@@ -486,6 +496,7 @@ function RailContent({
             </div>
           );
         })}
+        </div>
       </nav>
 
       <div
@@ -533,7 +544,24 @@ function RailContent({
                     isDragging ? 'opacity-50 scale-95' : ''
                   } ${isOver ? 'ring-2 ring-[#639EFF]' : ''}`}
                 >
-                  <ProjectDot color={proj.color} size={10} />
+                  {proj.logoUrl ? (
+                    <img
+                      src={proj.logoUrl}
+                      alt={proj.name}
+                      className="w-6 h-6 rounded-lg object-cover shrink-0"
+                    />
+                  ) : (
+                    <span
+                      className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-[10px] font-extrabold uppercase shrink-0"
+                      style={{
+                        backgroundColor: `var(--proj-${proj.color}-soft)`,
+                        color: `var(--proj-${proj.color}-text)`,
+                        border: `1px solid var(--proj-${proj.color}-solid)`,
+                      }}
+                    >
+                      {(proj.name.trim()[0] ?? 'P').toUpperCase()}
+                    </span>
+                  )}
                   {stats.lateCount > 0 && (
                     <span
                       className="absolute top-1 right-1 w-2 h-2 rounded-full"
@@ -568,7 +596,16 @@ function RailContent({
               </button>
             </div>
 
-            <div className="space-y-1">
+            <div ref={projIndicator.containerRef} className="relative space-y-1">
+              <SlidingPill
+                rect={projIndicator.rect}
+                ready={projIndicator.ready}
+                className="rounded-2xl"
+                style={{
+                  backgroundColor: 'var(--bg-rail-hover)',
+                  boxShadow: 'inset 0 0 0 1px var(--border-strong)',
+                }}
+              />
               {orderedProjects.map((proj) => {
                 const stats = getProjectStats(proj, tasks, today);
                 const isProjDragging = projectOrder.draggingId === proj.id;
@@ -580,29 +617,30 @@ function RailContent({
                   <button
                     key={proj.id}
                     type="button"
+                    data-sliding-active={isSelected ? 'true' : undefined}
                     {...projectOrder.getDragProps(proj.id)}
                     title={`${proj.name} · Drag to reorder`}
                     onClick={() => {
                       navigate('project', proj.id);
                       onCloseMobile?.();
                     }}
-                    style={
-                      isSelected
-                        ? {
-                            backgroundColor: 'var(--bg-rail-hover)',
-                            color: 'var(--text-primary)',
-                            boxShadow: 'inset 0 0 0 1px var(--border-strong)',
-                          }
-                        : { color: 'var(--text-primary)' }
-                    }
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-2xl text-[13px] font-semibold transition-all hover:bg-[var(--bg-rail-hover)] text-left cursor-grab active:cursor-grabbing ${
+                    style={{ color: 'var(--text-primary)' }}
+                    className={`relative z-10 w-full flex items-center justify-between gap-2 px-3 py-2 rounded-2xl text-[13px] font-semibold transition-all text-left cursor-grab active:cursor-grabbing ${
                       isProjDragging ? 'opacity-50 scale-[0.98]' : ''
                     } ${isProjOver ? 'ring-2 ring-[#639EFF]' : ''}`}
                   >
                     <span className="flex items-start gap-2.5 min-w-0">
-                      <span className="mt-1.5 shrink-0">
-                        <ProjectDot color={proj.color} size={8} />
-                      </span>
+                      {proj.logoUrl ? (
+                        <img
+                          src={proj.logoUrl}
+                          alt={proj.name}
+                          className="w-5 h-5 rounded-md object-cover mt-0.5 shrink-0"
+                        />
+                      ) : (
+                        <span className="mt-1.5 shrink-0">
+                          <ProjectDot color={proj.color} size={8} />
+                        </span>
+                      )}
                       <span className="min-w-0">
                         <span className="block leading-snug font-extrabold break-words">
                           {proj.name}

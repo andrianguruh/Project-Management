@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Check, Trash2, UserPlus, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ImagePlus, Trash2, UserPlus, X } from 'lucide-react';
 import { getProjectStats } from '../lib/capacity';
 import { addDays } from '../lib/dates';
 import { useStore } from '../lib/store';
@@ -39,11 +39,41 @@ export function ProjectModal() {
   const [name, setName] = useState('');
   const [client, setClient] = useState('');
   const [color, setColor] = useState<ProjectColor>('amber');
+  const [logoUrl, setLogoUrl] = useState<string>('');
   const [leadId, setLeadId] = useState(currentUser.id);
   const [memberIds, setMemberIds] = useState<string[]>([currentUser.id]);
   const [startDate, setStartDate] = useState(today);
   const [shipDate, setShipDate] = useState(addDays(today, 21));
   const [description, setDescription] = useState('');
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 128;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const minDim = Math.min(img.width, img.height);
+        const sx = (img.width - minDim) / 2;
+        const sy = (img.height - minDim) / 2;
+        ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+        setLogoUrl(canvas.toDataURL('image/png', 0.9));
+      };
+      if (typeof reader.result === 'string') {
+        img.src = reader.result;
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   useEffect(() => {
     if (!projectModalState.open) return;
@@ -52,6 +82,7 @@ export function ProjectModal() {
       setName(editing.name);
       setClient(editing.client);
       setColor(editing.color);
+      setLogoUrl(editing.logoUrl ?? '');
       setLeadId(editing.leadId);
       setMemberIds(stats.assignedPeopleIds);
       setStartDate(editing.startDate);
@@ -61,6 +92,7 @@ export function ProjectModal() {
       setName('');
       setClient('');
       setColor('amber');
+      setLogoUrl('');
       setLeadId(currentUser.id);
       setMemberIds([currentUser.id]);
       setStartDate(today);
@@ -110,6 +142,7 @@ export function ProjectModal() {
             name,
             client,
             color,
+            logoUrl: logoUrl || undefined,
             leadId,
             memberIds: Array.from(new Set([leadId, ...memberIds])),
             startDate,
@@ -135,6 +168,79 @@ export function ProjectModal() {
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+
+        {/* Project Logo Upload */}
+        <div
+          className="flex items-center gap-3.5 p-3 rounded-2xl"
+          style={{
+            backgroundColor: 'var(--bg-surface-subtle)',
+            border: '1px solid var(--border-subtle)',
+          }}
+        >
+          <div className="shrink-0">
+            {logoUrl ? (
+              <img
+                src={logoUrl}
+                alt={name || 'Project logo'}
+                className="w-12 h-12 rounded-xl object-cover border"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              />
+            ) : (
+              <div
+                className="w-12 h-12 rounded-xl flex items-center justify-center text-[15px] font-extrabold uppercase"
+                style={{
+                  backgroundColor: `var(--proj-${color}-soft)`,
+                  color: `var(--proj-${color}-text)`,
+                  border: `1.5px dashed var(--proj-${color}-solid)`,
+                }}
+              >
+                {(name.trim()[0] ?? 'P').toUpperCase()}
+              </div>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[12.5px] font-bold">Project logo</div>
+            <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              Ditampilkan di sidebar (collapsed & expanded). PNG/JPG/WebP.
+            </div>
+          </div>
+          <input
+            ref={logoInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+            onChange={handleLogoUpload}
+            className="hidden"
+          />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => logoInputRef.current?.click()}
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
+              className="h-8 px-3 rounded-full inline-flex items-center gap-1.5 text-[11.5px] font-bold hover:opacity-85 cursor-pointer"
+            >
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>{logoUrl ? 'Ganti' : 'Upload'}</span>
+            </button>
+            {logoUrl && (
+              <button
+                type="button"
+                onClick={() => setLogoUrl('')}
+                title="Hapus logo"
+                style={{
+                  backgroundColor: 'var(--danger-bg)',
+                  color: 'var(--danger-text)',
+                }}
+                className="h-8 px-2.5 rounded-full text-[11.5px] font-bold hover:opacity-85 cursor-pointer"
+              >
+                Hapus
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

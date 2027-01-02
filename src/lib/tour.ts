@@ -89,7 +89,7 @@ function getStepsForPage(page: PageName): DriveStep[] {
           popover: {
             title: 'All Project Timeline & Member Workload',
             description:
-              'Saring tanggal dengan <strong>From → To</strong>, klik angka bulatan task harian untuk melihat rincian task hari tersebut, dan pantau beban mingguan seluruh member.',
+              'Saring tanggal dengan <strong>From → To</strong>, klik bulatan angka task harian atau sel beban mingguan member untuk membuka <strong>modal daftar task</strong>, dan pantau 5 skala warna kapasitas (Netral → Biru → Hijau → Orange → Merah).',
             side: 'top',
             align: 'center',
           },
@@ -379,7 +379,7 @@ function getStepsForPage(page: PageName): DriveStep[] {
           popover: {
             title: 'Heatmap Kapasitas 10 Hari & Total Hours',
             description:
-              'Arahkan kursor ke 5 titik warna legend (<strong>Free</strong> s/d <strong>Overbooked</strong>) untuk melihat ambang kapasitas. Klik sel hari mana saja untuk menginspeksi rincian task anggota tersebut, dan cek total jam seluruh tim per hari di baris paling bawah.',
+              'Arahkan kursor ke 5 titik warna legend (<strong>Netral → Biru → Hijau → Orange → Merah</strong>) untuk melihat skala kapasitas. Klik sel hari mana saja untuk membuka <strong>modal daftar task</strong> member di hari tersebut, dan cek total jam seluruh tim per hari di baris paling bawah.',
             side: 'bottom',
             align: 'center',
           },

@@ -20,6 +20,7 @@ import {
   getMondayOfWeek,
 } from '../lib/dates';
 import { useStore } from '../lib/store';
+import { SlidingPill, useSlidingIndicator } from '../components/sliding-indicator';
 import { useOrderedIds } from '../lib/use-ordered-ids';
 import { isActiveStatus } from '../lib/status';
 import { GanttTimeline } from '../components/gantt-timeline';
@@ -147,6 +148,8 @@ export function TimelinePage() {
   }, [projects, filteredTasks, timelineOwnerFilter]);
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const spanIndicator = useSlidingIndicator([timelineSpanWeeks, hasCustomRange]);
+  const modeIndicator = useSlidingIndicator([timelineMode]);
 
   return (
     <div className="space-y-5">
@@ -190,33 +193,33 @@ export function TimelinePage() {
           </button>
 
           <div
+            ref={spanIndicator.containerRef}
             role="group"
             aria-label="Timeline duration"
             style={{
               backgroundColor: 'var(--bg-surface)',
               border: '1px solid var(--border-subtle)',
             }}
-            className="h-10 p-1 rounded-full inline-flex items-center gap-1"
+            className="relative h-10 p-1 rounded-full inline-flex items-center gap-1"
           >
+            <SlidingPill rect={spanIndicator.rect} ready={spanIndicator.ready} />
             {([2, 6] as const).map((w) => {
               const active = !hasCustomRange && timelineSpanWeeks === w;
               return (
                 <button
                   key={w}
                   type="button"
+                  data-sliding-active={active ? 'true' : undefined}
                   onClick={() => {
                     setTimelineCustomRange({ from: '', to: '' });
                     setTimelineSpanWeeks(w);
                   }}
                   style={
                     active
-                      ? {
-                          backgroundColor: 'var(--bg-pill-active)',
-                          color: 'var(--text-pill-active)',
-                        }
+                      ? { color: 'var(--text-pill-active)' }
                       : { color: 'var(--text-secondary)' }
                   }
-                  className="h-8 px-3.5 rounded-full text-[12.5px] font-bold transition-colors cursor-pointer"
+                  className="relative z-10 h-8 px-3.5 rounded-full text-[12.5px] font-bold transition-colors cursor-pointer"
                 >
                   {w} weeks
                 </button>
@@ -630,14 +633,16 @@ export function TimelinePage() {
 
               {/* Timeline Display Switcher: Schedule + Member Weekly Load */}
               <div
+                ref={modeIndicator.containerRef}
                 role="group"
                 aria-label="Timeline display mode"
-                className="h-9 p-1 rounded-full inline-flex items-center gap-1"
+                className="relative h-9 p-1 rounded-full inline-flex items-center gap-1"
                 style={{
                   backgroundColor: 'var(--bg-surface-subtle)',
                   border: '1px solid var(--border-subtle)',
                 }}
               >
+                <SlidingPill rect={modeIndicator.rect} ready={modeIndicator.ready} />
                 {(
                   [
                     { id: 'both', label: 'Schedule + Member Hr/wk' },
@@ -650,16 +655,14 @@ export function TimelinePage() {
                     <button
                       key={m.id}
                       type="button"
+                      data-sliding-active={active ? 'true' : undefined}
                       onClick={() => setTimelineMode(m.id)}
                       style={
                         active
-                          ? {
-                              backgroundColor: 'var(--bg-pill-active)',
-                              color: 'var(--text-pill-active)',
-                            }
+                          ? { color: 'var(--text-pill-active)' }
                           : { color: 'var(--text-secondary)' }
                       }
-                      className="h-7 px-3 rounded-full text-[12px] font-bold transition-colors cursor-pointer"
+                      className="relative z-10 h-7 px-3 rounded-full text-[12px] font-bold transition-colors cursor-pointer"
                     >
                       {m.label}
                     </button>

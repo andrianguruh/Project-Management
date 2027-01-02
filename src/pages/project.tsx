@@ -31,6 +31,7 @@ import {
   getNextWorkdays,
 } from '../lib/dates';
 import { useStore } from '../lib/store';
+import { SlidingPill, useSlidingIndicator } from '../components/sliding-indicator';
 import { useOrderedIds } from '../lib/use-ordered-ids';
 import { TASK_STATUS_META } from '../lib/status';
 import { GanttTimeline } from '../components/gantt-timeline';
@@ -65,6 +66,7 @@ export function ProjectDetailPage() {
 
   const [rosterOpen, setRosterOpen] = useState(false);
   const [timelineMode, setTimelineMode] = useState<'both' | 'gantt' | 'load'>('both');
+  const modeIndicator = useSlidingIndicator([timelineMode]);
   const kpiOrder = useOrderedIds('project_detail_kpis', ['progress', 'booked', 'ships']);
 
   const project =
@@ -443,14 +445,16 @@ export function ProjectDetailPage() {
 
               {/* Display Mode Switcher */}
               <div
+                ref={modeIndicator.containerRef}
                 role="group"
                 aria-label="Project timeline display mode"
-                className="h-9 p-1 rounded-full inline-flex items-center gap-1"
+                className="relative h-9 p-1 rounded-full inline-flex items-center gap-1"
                 style={{
                   backgroundColor: 'var(--bg-surface-subtle)',
                   border: '1px solid var(--border-subtle)',
                 }}
               >
+                <SlidingPill rect={modeIndicator.rect} ready={modeIndicator.ready} />
                 {(
                   [
                     { id: 'both', label: 'Schedule + Member h/wk' },
@@ -463,16 +467,14 @@ export function ProjectDetailPage() {
                     <button
                       key={m.id}
                       type="button"
+                      data-sliding-active={active ? 'true' : undefined}
                       onClick={() => setTimelineMode(m.id)}
                       style={
                         active
-                          ? {
-                              backgroundColor: 'var(--bg-pill-active)',
-                              color: 'var(--text-pill-active)',
-                            }
+                          ? { color: 'var(--text-pill-active)' }
                           : { color: 'var(--text-secondary)' }
                       }
-                      className="h-7 px-3 rounded-full text-[12px] font-bold transition-colors cursor-pointer"
+                      className="relative z-10 h-7 px-3 rounded-full text-[12px] font-bold transition-colors cursor-pointer"
                     >
                       {m.label}
                     </button>

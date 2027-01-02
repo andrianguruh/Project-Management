@@ -23,7 +23,7 @@ export function SignInView() {
         }}
       >
         <div className="flex items-center gap-3.5">
-          <BrandLogo size={40} />
+          <BrandLogo size={40} logoUrl={workspace.logoUrl} />
           <div className="leading-snug min-w-0">
             <div className="text-[16px] font-extrabold tracking-tight leading-tight">
               {workspace.productName}

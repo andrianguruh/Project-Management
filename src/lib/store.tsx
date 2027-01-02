@@ -265,6 +265,7 @@ export interface ProjectInput {
   name: string;
   client: string;
   color: Project['color'];
+  logoUrl?: string;
   leadId: string;
   memberIds: string[];
   startDate: string;
@@ -538,6 +539,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return () => mq.removeEventListener('change', apply);
     }
   }, [themePreference]);
+
+  // Keep browser tab favicon synced with workspace settings
+  useEffect(() => {
+    const iconHref = data.workspace.faviconUrl || data.workspace.logoUrl;
+    let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.href = iconHref || '/favicon.svg';
+  }, [data.workspace.faviconUrl, data.workspace.logoUrl]);
 
   useEffect(() => {
     try {
@@ -1424,6 +1437,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                     name: input.name.trim(),
                     client: input.client.trim(),
                     color: input.color,
+                    logoUrl: input.logoUrl || undefined,
                     leadId: input.leadId,
                     memberIds: uniqueMembers,
                     startDate: input.startDate,
@@ -1443,6 +1457,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           name: input.name.trim(),
           client: input.client.trim(),
           color: input.color,
+          logoUrl: input.logoUrl || undefined,
           leadId: input.leadId,
           memberIds: uniqueMembers,
           startDate: input.startDate,

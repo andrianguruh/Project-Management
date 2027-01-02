@@ -2,7 +2,25 @@ import React, { useEffect, useRef } from 'react';
 import { getProjectColorVars } from '../lib/capacity';
 import type { Person, ProjectColor, TaskPriority } from '../lib/types';
 
-export function BrandLogo({ size = 34 }: { size?: number }) {
+export function BrandLogo({
+  size = 34,
+  logoUrl,
+}: {
+  size?: number;
+  logoUrl?: string;
+}) {
+  if (logoUrl) {
+    return (
+      <img
+        src={logoUrl}
+        alt="Workspace logo"
+        width={size}
+        height={size}
+        style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }}
+        className="shrink-0 object-cover"
+      />
+    );
+  }
   return (
     <svg
       width={size}

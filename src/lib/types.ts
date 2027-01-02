@@ -31,6 +31,8 @@ export interface RouteState {
 export interface Workspace {
   name: string;
   productName: string;
+  logoUrl?: string;    // Data URL for uploaded workspace/brand logo
+  faviconUrl?: string; // Data URL for uploaded browser favicon
   defaultHoursPerDay: number;
   overdueAlerts: boolean;
   overbookedAlerts: boolean;
@@ -56,6 +58,7 @@ export interface Project {
   name: string;
   client: string;
   color: ProjectColor;
+  logoUrl?: string; // Data URL for uploaded project logo
   leadId: string;
   memberIds?: string[];
   startDate: string; // YYYY-MM-DD

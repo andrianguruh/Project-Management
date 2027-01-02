@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Download,
+  Globe,
+  ImagePlus,
   Lock,
   Monitor,
   Moon,
@@ -18,7 +20,7 @@ import {
 } from '../lib/permissions';
 import { useStore } from '../lib/store';
 import type { ThemePreference } from '../lib/types';
-import { Avatar } from '../components/shared';
+import { Avatar, BrandLogo } from '../components/shared';
 
 export function SettingsPage() {
   const {
@@ -51,13 +53,43 @@ export function SettingsPage() {
 
   const [studioName, setStudioName] = useState(workspace.name);
   const [defaultHours, setDefaultHours] = useState(workspace.defaultHoursPerDay);
+  const [logoUrl, setLogoUrl] = useState(workspace.logoUrl ?? '');
+  const [faviconUrl, setFaviconUrl] = useState(workspace.faviconUrl ?? '');
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const faviconInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setStudioName(workspace.name);
     setDefaultHours(workspace.defaultHoursPerDay);
-  }, [workspace.name, workspace.defaultHoursPerDay]);
+    setLogoUrl(workspace.logoUrl ?? '');
+    setFaviconUrl(workspace.faviconUrl ?? '');
+  }, [workspace.name, workspace.defaultHoursPerDay, workspace.logoUrl, workspace.faviconUrl]);
+
+  const resizeImageToDataUrl = (file: File, size: number, onDone: (url: string) => void) => {
+    if (!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const minDim = Math.min(img.width, img.height);
+        const sx = (img.width - minDim) / 2;
+        const sy = (img.height - minDim) / 2;
+        ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+        onDone(canvas.toDataURL('image/png', 0.92));
+      };
+      if (typeof reader.result === 'string') {
+        img.src = reader.result;
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleDownloadJson = () => {
     const json = exportWorkspaceJson();
@@ -105,6 +137,8 @@ export function SettingsPage() {
               updateWorkspace({
                 name: studioName.trim(),
                 defaultHoursPerDay: defaultHours,
+                logoUrl: logoUrl || undefined,
+                faviconUrl: faviconUrl || undefined,
               });
             }}
             className="space-y-3.5"
@@ -144,6 +178,129 @@ export function SettingsPage() {
                 <option value={6.4}>6.4 hours / day (32 h/week)</option>
                 <option value={6}>6 hours / day (30 h/week)</option>
               </select>
+            </div>
+
+            {/* Brand Logo & Browser Favicon */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div
+                className="flex items-center gap-3 p-3 rounded-2xl"
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <BrandLogo size={38} logoUrl={logoUrl || undefined} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[12px] font-bold">Brand Logo</div>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) resizeImageToDataUrl(f, 160, setLogoUrl);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        border: '1px solid var(--border-strong)',
+                        color: 'var(--text-primary)',
+                      }}
+                      className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-bold hover:opacity-85 cursor-pointer"
+                    >
+                      <ImagePlus className="w-3 h-3" />
+                      <span>{logoUrl ? 'Ganti' : 'Upload'}</span>
+                    </button>
+                    {logoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setLogoUrl('')}
+                        style={{
+                          backgroundColor: 'var(--danger-bg)',
+                          color: 'var(--danger-text)',
+                        }}
+                        className="h-7 px-2 rounded-full text-[11px] font-bold hover:opacity-85 cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div
+                className="flex items-center gap-3 p-3 rounded-2xl"
+                style={{
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div
+                  className="w-[38px] h-[38px] rounded-xl flex items-center justify-center overflow-hidden shrink-0"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  {faviconUrl ? (
+                    <img
+                      src={faviconUrl}
+                      alt="Favicon preview"
+                      className="w-6 h-6 object-cover rounded"
+                    />
+                  ) : (
+                    <Globe className="w-4 h-4" style={{ color: 'var(--text-secondary)' }} />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[12px] font-bold">Favicon (Tab)</div>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <input
+                      ref={faviconInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) resizeImageToDataUrl(f, 64, setFaviconUrl);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => faviconInputRef.current?.click()}
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        border: '1px solid var(--border-strong)',
+                        color: 'var(--text-primary)',
+                      }}
+                      className="h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-bold hover:opacity-85 cursor-pointer"
+                    >
+                      <ImagePlus className="w-3 h-3" />
+                      <span>{faviconUrl ? 'Ganti' : 'Upload'}</span>
+                    </button>
+                    {faviconUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setFaviconUrl('')}
+                        style={{
+                          backgroundColor: 'var(--danger-bg)',
+                          color: 'var(--danger-text)',
+                        }}
+                        className="h-7 px-2 rounded-full text-[11px] font-bold hover:opacity-85 cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
 
             <button
